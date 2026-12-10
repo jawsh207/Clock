@@ -1,4 +1,4 @@
 <resources>
-    <!-- Launcher icon background: Common Teal, the same as Contacts and Dialtone. -->
-    <color name="ic_launcher_background">#009193</color>
+    <!-- Launcher icon background: green, for the alarm clock glyph. -->
+    <color name="ic_launcher_background">#2E7D32</color>
 </resources>

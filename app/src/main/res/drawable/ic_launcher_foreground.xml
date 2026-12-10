@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An alarm clock: a ring, two bells and hands. Drawn inside the 66dp safe zone. -->
+<!-- The alarm clock, without its bells or feet: a ring and its hands.
+     The minute hand points at 20 minutes and is longer than the hour hand at 1.
+     Drawn inside the 66dp safe zone, as Contacts draws its icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,42 +9,22 @@
     android:viewportHeight="108">
 
     <path
-        android:pathData="M54,34 A20,20 0 1,1 53.99,34"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeWidth="5" />
 
+    <!-- The hour hand, short, towards 1 o'clock. -->
     <path
-        android:pathData="M54,42 L54,54 L62,58"
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="5" />
-
-    <path
-        android:pathData="M39,32 L45,26"
+        android:pathData="M54,54 L61,46"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="5" />
 
+    <!-- The minute hand, long, towards 20 minutes. -->
     <path
-        android:pathData="M69,32 L63,26"
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="5" />
-
-    <path
-        android:pathData="M42,76 L36,82"
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="5" />
-
-    <path
-        android:pathData="M66,76 L72,82"
+        android:pathData="M54,54 L71,64"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
