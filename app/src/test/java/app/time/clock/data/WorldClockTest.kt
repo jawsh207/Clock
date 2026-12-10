@@ -112,6 +112,20 @@ class WorldClockTest {
     }
 
     @Test
+    fun dateIsWrittenInWords() {
+        val now = java.time.Instant.parse("2026-12-10T14:05:00Z").toEpochMilli()
+        val locale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            assertEquals("Thursday 10 December", dateText(now, ZoneId.of("UTC")))
+            // 14:05 in UTC is already the next day in Auckland.
+            assertEquals("Friday 11 December", dateText(now, ZoneId.of("Pacific/Auckland")))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
+
+    @Test
     fun offsetIsWrittenFromGmt() {
         val now = java.time.Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
         assertEquals("GMT", offsetLabel(ZoneId.of("UTC"), now))

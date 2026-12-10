@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.time.clock.R
+import app.time.clock.data.dateText
 import app.time.clock.data.dayDifference
 import app.time.clock.data.offsetLabel
 import app.time.clock.data.timeText
@@ -80,7 +81,7 @@ fun ClockTab(
     Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
         SectionHeader(stringResource(R.string.your_time))
         Column(Modifier.padding(horizontal = 16.dp)) {
-            ZoneCard(zone = home, now = now, home = home, use24 = use24, shape = segmentShape(0, 1))
+            HomeClockCard(now = now, zone = home, use24 = use24)
         }
 
         SectionHeader(stringResource(R.string.places))
@@ -129,6 +130,37 @@ fun ClockTab(
             },
             onDismiss = { adding = false },
         )
+    }
+}
+
+/** The phone's own time, large, with the place, the time zone and the date under it. */
+@Composable
+private fun HomeClockCard(now: Long, zone: ZoneId, use24: Boolean) {
+    val city = zoneCityName(zone.id)
+    Surface(
+        shape = segmentShape(0, 1),
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(timeText(now, zone, use24), style = MaterialTheme.typography.displayLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(city, style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.zone_line, zone.id, offsetLabel(zone, now)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                dateText(now, zone),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

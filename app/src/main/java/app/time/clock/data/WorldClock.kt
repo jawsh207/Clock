@@ -80,6 +80,11 @@ fun timeText(now: Long, zone: ZoneId, use24: Boolean): String {
         .format(Instant.ofEpochMilli(now).atZone(zone))
 }
 
+/** "Thursday 10 December": the date in [zone] at [now]. */
+fun dateText(now: Long, zone: ZoneId): String =
+    DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
+        .format(Instant.ofEpochMilli(now).atZone(zone))
+
 /** "GMT", "GMT+05:30" or "GMT-08:00" for [zone] at [now], daylight saving included. */
 fun offsetLabel(zone: ZoneId, now: Long): String {
     val offset: ZoneOffset = zone.rules.getOffset(Instant.ofEpochMilli(now))
