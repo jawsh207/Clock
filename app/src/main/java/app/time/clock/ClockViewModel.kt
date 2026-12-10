@@ -1,0 +1,245 @@
+package app.time.clock
+
+import android.app.Application
+import android.os.SystemClock
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.time.clock.alarm.Alarms
+import app.time.clock.alarm.Timers
+import app.time.clock.data.Alarm
+import app.time.clock.data.AlarmStore
+import app.time.clock.data.Settings
+import app.time.clock.data.SettingsStore
+import app.time.clock.data.TimeFormat
+import app.time.clock.data.Timer
+import app.time.clock.data.TimerPreset
+import app.time.clock.data.TimerStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** A running stopwatch. [laps] holds the elapsed time at each lap, oldest first. */
+data class StopwatchState(
+    val elapsedMillis: Long = 0L,
+    val running: Boolean = false,
+    val laps: List<Long> = emptyList(),
+)
+
+class ClockViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val context = application.applicationContext
+    private val alarmStore = AlarmStore.get(context)
+    private val settingsStore = SettingsStore.get(context)
+    private val timerStore = TimerStore.get(context)
+
+    val alarms: StateFlow<List<Alarm>> = alarmStore.alarms
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val settings: StateFlow<Settings> = settingsStore.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
+    // Alarms
+
+    /** Saves the alarm and puts it in (or takes it out of) the system alarm clock. */
+    fun save(alarm: Alarm) {
+        viewModelScope.launch {
+            // Saving and the system alarm clock call are slow: keep them off the main thread.
+            withContext(Dispatchers.IO) {
+                alarmStore.upsert(alarm)
+                if (alarm.enabled) Alarms.schedule(context, alarm) else Alarms.cancel(context, alarm)
+            }
+        }
+    }
+
+    fun setEnabled(alarm: Alarm, enabled: Boolean) = save(alarm.copy(enabled = enabled))
+
+    fun delete(alarm: Alarm) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                alarmStore.delete(alarm.id)
+                Alarms.cancel(context, alarm)
+            }
+        }
+    }
+
+    /** The alarm with this id, or null when it has been deleted. */
+    fun find(id: Long?): Alarm? = alarms.value.firstOrNull { it.id == id }
+
+    // Settings
+
+    fun setSnoozeMinutes(minutes: Int) {
+        viewModelScope.launch { settingsStore.setSnoozeMinutes(minutes) }
+    }
+
+    fun setSilenceAfterMinutes(minutes: Int) {
+        viewModelScope.launch { settingsStore.setSilenceAfterMinutes(minutes) }
+    }
+
+    fun setTimeFormat(format: TimeFormat) {
+        viewModelScope.launch { settingsStore.setTimeFormat(format) }
+    }
+
+    // Timers: the saved list, and the time the screens count down from.
+
+    val timers: StateFlow<List<Timer>> = timerStore.timers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Timers saved by name, such as a 7 minute "Egg" timer, to start again. */
+    val presets: StateFlow<List<TimerPreset>> = timerStore.presets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _now = MutableStateFlow(System.currentTimeMillis())
+    val now: StateFlow<Long> = _now.asStateFlow()
+
+    /** Timer ids are never reused, even when two timers start in the same millisecond. */
+    private var lastTimerId = 0L
+
+    private fun nextTimerId(): Long {
+        lastTimerId = maxOf(System.currentTimeMillis(), lastTimerId + 1)
+        return lastTimerId
+    }
+
+    /** Starts a new timer with a saved name, and hands its end to the system. */
+    fun startTimer(label: String, totalMillis: Long) {
+        if (totalMillis <= 0L) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val timer = Timer(
+                id = nextTimerId(),
+                label = label.trim(),
+                totalMillis = totalMillis,
+                endAt = now + totalMillis,
+            )
+            _now.value = now
+            withContext(Dispatchers.IO) {
+                timerStore.upsert(timer)
+                Timers.schedule(context, timer)
+            }
+        }
+    }
+
+    fun pauseTimer(timer: Timer) {
+        viewModelScope.launch {
+            val left = timer.remaining(System.currentTimeMillis())
+            if (left <= 0L) return@launch
+            val paused = timer.copy(endAt = null, remainingMillis = left)
+            withContext(Dispatchers.IO) {
+                timerStore.upsert(paused)
+                Timers.cancel(context, timer)
+            }
+        }
+    }
+
+    fun resumeTimer(timer: Timer) {
+        viewModelScope.launch {
+            if (timer.running || timer.remainingMillis <= 0L) return@launch
+            val now = System.currentTimeMillis()
+            val resumed = timer.copy(endAt = now + timer.remainingMillis, remainingMillis = 0L)
+            _now.value = now
+            withContext(Dispatchers.IO) {
+                timerStore.upsert(resumed)
+                Timers.schedule(context, resumed)
+            }
+        }
+    }
+
+    /** Saves the picked name and length, so the timer can be started again later. */
+    fun savePreset(label: String, totalMillis: Long) {
+        if (totalMillis <= 0L) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                timerStore.upsertPreset(TimerPreset(label = label.trim(), totalMillis = totalMillis))
+            }
+        }
+    }
+
+    fun deletePreset(preset: TimerPreset) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { timerStore.deletePreset(preset.label, preset.totalMillis) }
+        }
+    }
+
+    /** Removes a timer, running or done, and its notification. */
+    fun deleteTimer(timer: Timer) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                timerStore.delete(timer.id)
+                Timers.cancel(context, timer)
+            }
+        }
+    }
+
+    // Stopwatch
+
+    private val _stopwatch = MutableStateFlow(StopwatchState())
+    val stopwatch: StateFlow<StopwatchState> = _stopwatch.asStateFlow()
+
+    private var stopwatchBase = 0L
+    private var stopwatchStartedAt = 0L
+
+    fun startStopwatch() {
+        if (_stopwatch.value.running) return
+        stopwatchStartedAt = SystemClock.elapsedRealtime()
+        _stopwatch.update { it.copy(running = true) }
+    }
+
+    fun pauseStopwatch() {
+        if (!_stopwatch.value.running) return
+        stopwatchBase = stopwatchElapsed()
+        _stopwatch.update { it.copy(elapsedMillis = stopwatchBase, running = false) }
+    }
+
+    fun resetStopwatch() {
+        stopwatchBase = 0L
+        _stopwatch.value = StopwatchState()
+    }
+
+    /** Adds a lap at the current time. Laps are split apart when they are shown. */
+    fun lap() {
+        if (!_stopwatch.value.running) return
+        val total = stopwatchElapsed()
+        _stopwatch.update { it.copy(laps = it.laps + total) }
+    }
+
+    private fun stopwatchElapsed(): Long =
+        stopwatchBase + if (_stopwatch.value.running) SystemClock.elapsedRealtime() - stopwatchStartedAt else 0L
+
+    /** Ids of the timers that have reached 0 and are being written down as done. */
+    private val finishing = mutableSetOf<Long>()
+
+    /** A timer that has reached 0 becomes a done timer: it keeps its place until it is dismissed. */
+    private fun markTimerDone(timer: Timer) {
+        if (!finishing.add(timer.id)) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                timerStore.upsert(timer.copy(endAt = null, remainingMillis = 0L))
+            }
+            finishing.remove(timer.id)
+        }
+    }
+
+    init {
+        // One ticker for both. It moves the clock the timers count down from, and the stopwatch;
+        // it does nothing while no timer runs and the stopwatch is stopped.
+        viewModelScope.launch {
+            while (isActive) {
+                val clock = System.currentTimeMillis()
+                val running = timers.value.filter { it.running }
+                running.filter { it.remaining(clock) == 0L }.forEach(::markTimerDone)
+                if (running.any { it.remaining(clock) > 0L }) _now.value = clock
+                if (_stopwatch.value.running) {
+                    _stopwatch.update { it.copy(elapsedMillis = stopwatchElapsed()) }
+                }
+                delay(if (_stopwatch.value.running) 33 else 200)
+            }
+        }
+    }
+}

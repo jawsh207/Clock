@@ -1,0 +1,171 @@
+package app.time.clock.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+
+private val Context.clockData: DataStore<Preferences> by preferencesDataStore(name = "clock")
+
+/** The alarms, as one JSON list in the app's preferences. */
+class AlarmStore private constructor(private val context: Context) {
+
+    private val key = stringPreferencesKey("alarms")
+
+    // The stored text is read and decoded off the main thread.
+    val alarms: Flow<List<Alarm>> = context.clockData.data
+        .map { preferences -> decodeAlarms(preferences[key]) }
+        .flowOn(Dispatchers.IO)
+
+    suspend fun get(id: Long): Alarm? = decodeAlarms(context.clockData.data.first()[key]).firstOrNull { it.id == id }
+
+    suspend fun upsert(alarm: Alarm) {
+        context.clockData.edit { preferences ->
+            val list = decodeAlarms(preferences[key]).toMutableList()
+            val index = list.indexOfFirst { it.id == alarm.id }
+            if (index >= 0) list[index] = alarm else list.add(alarm)
+            preferences[key] = encodeAlarms(list.sortedWith(compareBy({ it.hour }, { it.minute })))
+        }
+    }
+
+    suspend fun delete(id: Long) {
+        context.clockData.edit { preferences ->
+            preferences[key] = encodeAlarms(decodeAlarms(preferences[key]).filterNot { it.id == id })
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: AlarmStore? = null
+
+        fun get(context: Context): AlarmStore =
+            instance ?: synchronized(this) {
+                instance ?: AlarmStore(context.applicationContext).also { instance = it }
+            }
+    }
+}
+
+/** The countdown timers, as one JSON list in the app's preferences. */
+class TimerStore private constructor(private val context: Context) {
+
+    private val key = stringPreferencesKey("timers")
+    private val presetKey = stringPreferencesKey("timer_presets")
+
+    val timers: Flow<List<Timer>> = context.clockData.data
+        .map { preferences -> decodeTimers(preferences[key]) }
+        .flowOn(Dispatchers.IO)
+
+    val presets: Flow<List<TimerPreset>> = context.clockData.data
+        .map { preferences -> decodePresets(preferences[presetKey]) }
+        .flowOn(Dispatchers.IO)
+
+    suspend fun upsert(timer: Timer) {
+        context.clockData.edit { preferences ->
+            val list = decodeTimers(preferences[key]).toMutableList()
+            val index = list.indexOfFirst { it.id == timer.id }
+            if (index >= 0) list[index] = timer else list.add(timer)
+            preferences[key] = encodeTimers(list)
+        }
+    }
+
+    suspend fun delete(id: Long) {
+        context.clockData.edit { preferences ->
+            preferences[key] = encodeTimers(decodeTimers(preferences[key]).filterNot { it.id == id })
+        }
+    }
+
+    /** Saves a timer to start again later. The same name and length replaces the old one. */
+    suspend fun upsertPreset(preset: TimerPreset) {
+        context.clockData.edit { preferences ->
+            val list = decodePresets(preferences[presetKey])
+                .filterNot { it.label == preset.label && it.totalMillis == preset.totalMillis }
+                .toMutableList()
+            list.add(preset)
+            preferences[presetKey] = encodePresets(list)
+        }
+    }
+
+    suspend fun deletePreset(label: String, totalMillis: Long) {
+        context.clockData.edit { preferences ->
+            preferences[presetKey] = encodePresets(
+                decodePresets(preferences[presetKey])
+                    .filterNot { it.label == label && it.totalMillis == totalMillis },
+            )
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: TimerStore? = null
+
+        fun get(context: Context): TimerStore =
+            instance ?: synchronized(this) {
+                instance ?: TimerStore(context.applicationContext).also { instance = it }
+            }
+    }
+}
+
+/** How the clock behaves: snooze length, when ringing goes quiet, and how times are written. */
+data class Settings(
+    val snoozeMinutes: Int = 10,
+    /** Seconds are not used; 0 means the ringing never goes quiet. */
+    val silenceAfterMinutes: Int = 5,
+    val timeFormat: TimeFormat = TimeFormat.System,
+)
+
+enum class TimeFormat { System, H12, H24 }
+
+class SettingsStore private constructor(private val context: Context) {
+
+    private val snoozeKey = intPreferencesKey("snooze_minutes")
+    private val silenceKey = intPreferencesKey("silence_after_minutes")
+    private val formatKey = stringPreferencesKey("time_format")
+
+    val settings: Flow<Settings> = context.clockData.data
+        .map { preferences ->
+            Settings(
+                snoozeMinutes = preferences[snoozeKey] ?: 10,
+                silenceAfterMinutes = preferences[silenceKey] ?: 5,
+                timeFormat = preferences[formatKey]?.let { name -> TimeFormat.entries.firstOrNull { it.name == name } }
+                    ?: TimeFormat.System,
+            )
+        }
+        .flowOn(Dispatchers.IO)
+
+    suspend fun current(): Settings = Settings(
+        snoozeMinutes = context.clockData.data.first()[snoozeKey] ?: 10,
+        silenceAfterMinutes = context.clockData.data.first()[silenceKey] ?: 5,
+        timeFormat = TimeFormat.System,
+    )
+
+    suspend fun setSnoozeMinutes(minutes: Int) {
+        context.clockData.edit { it[snoozeKey] = minutes }
+    }
+
+    suspend fun setSilenceAfterMinutes(minutes: Int) {
+        context.clockData.edit { it[silenceKey] = minutes }
+    }
+
+    suspend fun setTimeFormat(format: TimeFormat) {
+        context.clockData.edit { it[formatKey] = format.name }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: SettingsStore? = null
+
+        fun get(context: Context): SettingsStore =
+            instance ?: synchronized(this) {
+                instance ?: SettingsStore(context.applicationContext).also { instance = it }
+            }
+    }
+}
+

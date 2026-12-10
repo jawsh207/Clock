@@ -1,0 +1,98 @@
+<resources>
+    <string name="app_name">Clock</string>
+
+    <!-- Tabs -->
+    <string name="tab_alarm">Alarm</string>
+    <string name="tab_timer">Timer</string>
+    <string name="tab_stopwatch">Stopwatch</string>
+
+    <!-- Shared -->
+    <string name="settings">Settings</string>
+    <string name="search_alarms">Search alarms</string>
+    <string name="back">Back</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="done">Done</string>
+    <string name="start">Start</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="reset">Reset</string>
+    <string name="clear_search">Clear search</string>
+    <string name="allow">Allow</string>
+
+    <!-- Alarms -->
+    <string name="alarms">Alarms</string>
+    <string name="alarm">Alarm</string>
+    <string name="add_alarm">Add alarm</string>
+    <string name="new_alarm">New alarm</string>
+    <string name="edit_alarm">Edit alarm</string>
+    <string name="next_alarm_in">Next alarm in %1$s</string>
+    <string name="no_alarms">No alarms</string>
+    <string name="no_alarms_body">Add an alarm to wake up on time.</string>
+    <string name="no_results">No alarms found</string>
+    <string name="no_results_body">Try another time, day or label.</string>
+    <string name="once">Once</string>
+    <string name="every_day">Every day</string>
+    <string name="weekdays">Weekdays</string>
+    <string name="weekend">Weekend</string>
+    <string name="time">Time</string>
+    <string name="tap_to_change">Tap to change the time</string>
+    <string name="repeat">Repeat</string>
+    <string name="label_placeholder">Label</string>
+    <string name="sound">Sound</string>
+    <string name="sound_system">System default</string>
+    <string name="sound_settings">Change in Sound &amp; vibration</string>
+    <string name="choose_sound">Choose sound</string>
+    <string name="vibrate">Vibrate</string>
+    <string name="vibrate_body">Vibrate while the alarm rings</string>
+    <string name="snooze">Snooze</string>
+    <string name="snooze_body">Show the snooze button</string>
+    <string name="snooze_minutes">Snooze %1$d min</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="delete_alarm_title">Delete alarm?</string>
+    <string name="delete_alarm_body">This alarm will be removed. You can add it again later.</string>
+    <string-array name="days_short">
+        <item>Sun</item>
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+    </string-array>
+
+    <!-- Timer and stopwatch -->
+    <string name="timer">Timer</string>
+    <string name="timers">Timers</string>
+    <string name="timer_name">Timer name</string>
+    <string name="save_timer">Save timer</string>
+    <string name="saved_timers">Saved timers</string>
+    <string name="stopwatch">Stopwatch</string>
+    <string name="lap">Lap</string>
+    <string name="laps">Laps</string>
+    <string name="no_laps">Laps show here while the stopwatch runs.</string>
+    <string name="lap_number">Lap %1$d</string>
+    <string name="timer_done_title">Time\'s up</string>
+    <string name="timer_done_text">Your timer has finished.</string>
+    <string name="channel_timer">Timers</string>
+    <string name="channel_timer_description">Says when a timer has finished.</string>
+
+    <!-- Settings -->
+    <string name="settings_general">General</string>
+    <string name="settings_permissions">Permissions</string>
+    <string name="settings_snooze">Snooze length</string>
+    <string name="settings_silence">Silence after</string>
+    <string name="settings_time_format">Time format</string>
+    <string name="never">Never</string>
+    <string name="format_system">System</string>
+    <string name="format_12">12-hour</string>
+    <string name="format_24">24-hour</string>
+    <string name="exact_alarms">Alarms &amp; reminders</string>
+    <string name="exact_alarms_body">Allow exact alarms so they ring on time.</string>
+
+    <plurals name="minutes_count">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+</resources>

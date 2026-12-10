@@ -1,0 +1,4 @@
+<resources>
+    <!-- Launcher icon background: Common Teal, the same as Contacts and Dialtone. -->
+    <color name="ic_launcher_background">#009193</color>
+</resources>

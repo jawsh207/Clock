@@ -1,0 +1,66 @@
+package app.time.clock.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * One alarm. [days] holds [java.util.Calendar] days of the week (SUNDAY = 1 … SATURDAY = 7);
+ * empty means it rings once, at the next [hour]:[minute].
+ */
+data class Alarm(
+    val id: Long,
+    val hour: Int,
+    val minute: Int,
+    val days: Set<Int> = emptySet(),
+    val enabled: Boolean = true,
+    val label: String = "",
+    val vibrate: Boolean = true,
+    val snooze: Boolean = true,
+    /** The alarm sound, as a content address. Null uses the phone's default alarm sound. */
+    val sound: String? = null,
+) {
+    /** True when the alarm rings on set days of the week. */
+    val repeats: Boolean get() = days.isNotEmpty()
+}
+
+fun Alarm.toJson(): JSONObject = JSONObject().apply {
+    put("id", id)
+    put("hour", hour)
+    put("minute", minute)
+    put("days", JSONArray(days.sorted()))
+    put("enabled", enabled)
+    put("label", label)
+    put("vibrate", vibrate)
+    put("snooze", snooze)
+    sound?.let { put("sound", it) }
+}
+
+fun alarmFromJson(json: JSONObject): Alarm = Alarm(
+    id = json.optLong("id"),
+    hour = json.optInt("hour"),
+    minute = json.optInt("minute"),
+    days = json.optJSONArray("days")?.let { array ->
+        (0 until array.length()).mapNotNull { array.optInt(it).takeIf { day -> day in 1..7 } }.toSet()
+    }.orEmpty(),
+    enabled = json.optBoolean("enabled", true),
+    label = json.optString("label"),
+    vibrate = json.optBoolean("vibrate", true),
+    snooze = json.optBoolean("snooze", true),
+    sound = json.optString("sound").takeIf { it.isNotBlank() },
+)
+
+fun encodeAlarms(alarms: List<Alarm>): String {
+    val array = JSONArray()
+    alarms.forEach { array.put(it.toJson()) }
+    return array.toString()
+}
+
+fun decodeAlarms(text: String?): List<Alarm> {
+    if (text.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(text)
+        (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let(::alarmFromJson)
+        }
+    }.getOrDefault(emptyList())
+}

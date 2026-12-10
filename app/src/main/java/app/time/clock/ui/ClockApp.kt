@@ -1,0 +1,253 @@
+package app.time.clock.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.AvTimer
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.time.clock.ClockViewModel
+import app.time.clock.R
+import app.time.clock.alarm.Timers
+import app.time.clock.data.Alarm
+import app.time.clock.ui.alarms.AlarmEditScreen
+import app.time.clock.ui.alarms.AlarmSearchScreen
+import app.time.clock.ui.alarms.AlarmsTab
+import app.time.clock.ui.components.BottomBar
+import app.time.clock.ui.components.SearchPill
+import app.time.clock.ui.settings.SettingsScreen
+import app.time.clock.ui.stopwatch.StopwatchTab
+import app.time.clock.ui.timer.TimerTab
+import app.time.clock.util.TimeText
+import kotlinx.coroutines.launch
+
+/** The three bottom tabs, in order. Alarm is home. */
+enum class Tab(@param:StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Alarm(R.string.tab_alarm, Icons.Outlined.Alarm, Icons.Filled.Alarm),
+    Timer(R.string.tab_timer, Icons.Outlined.Timer, Icons.Filled.Timer),
+    Stopwatch(R.string.tab_stopwatch, Icons.Outlined.AvTimer, Icons.Filled.AvTimer),
+}
+
+/**
+ * The whole app: the tabs on Home, and the screens that cover them.
+ * [intent] is what opened the app; a timer's notification opens the Timer tab.
+ */
+@Composable
+fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
+    AskForNotifications()
+
+    var tab by rememberSaveable { mutableStateOf(initialTab(intent)) }
+    val stack = rememberBackStack()
+    val open: (Screen) -> Unit = { stack.add(it) }
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    BackHandler(enabled = stack.size > 1, onBack = back)
+
+    val context = LocalContext.current
+    val alarms by viewModel.alarms.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val use24 = TimeText.use24Hour(context, settings.timeFormat)
+
+    when (val screen = stack.last()) {
+        Screen.Home -> Home(
+            viewModel = viewModel,
+            alarms = alarms,
+            use24 = use24,
+            tab = tab,
+            onTabChange = { tab = it },
+            open = open,
+        )
+
+        Screen.Search -> AlarmSearchScreen(
+            alarms = alarms,
+            use24 = use24,
+            onBack = back,
+            onOpen = { open(Screen.EditAlarm(it)) },
+        )
+
+        is Screen.EditAlarm -> AlarmEditScreen(
+            alarms = alarms,
+            alarmId = screen.id,
+            use24 = use24,
+            onSave = { alarm ->
+                viewModel.save(alarm)
+                back()
+            },
+            onDelete = { alarm ->
+                viewModel.delete(alarm)
+                back()
+            },
+            onBack = back,
+        )
+
+        Screen.Settings -> SettingsScreen(
+            settings = settings,
+            onSnoozeMinutes = viewModel::setSnoozeMinutes,
+            onSilenceAfterMinutes = viewModel::setSilenceAfterMinutes,
+            onTimeFormat = viewModel::setTimeFormat,
+            onBack = back,
+        )
+    }
+}
+
+private fun initialTab(intent: Intent?): Tab = when (intent?.getStringExtra(Timers.EXTRA_TAB)) {
+    Timers.TAB_TIMER -> Tab.Timer
+    else -> Tab.Alarm
+}
+
+/** The end of a timer is announced by a notification, which needs the user's permission. */
+@Composable
+private fun AskForNotifications() {
+    val context = LocalContext.current
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!asked && !granted) {
+            asked = true
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+/**
+ * The bottom tabs, as swipeable pages, as in Contacts: swipe between them or tap the bottom
+ * bar. Back from Timer or Stopwatch returns to Alarm. The search bar sits above every tab,
+ * with the settings shortcut at its end.
+ */
+@Composable
+private fun Home(
+    viewModel: ClockViewModel,
+    alarms: List<Alarm>,
+    use24: Boolean,
+    tab: Tab,
+    onTabChange: (Tab) -> Unit,
+    open: (Screen) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState(initialPage = tab.ordinal) { Tab.entries.size }
+    // targetPage, not currentPage, so the bar and button follow a swipe as soon as it's let go.
+    val current = Tab.entries[pager.targetPage]
+    LaunchedEffect(pager.settledPage) { onTabChange(Tab.entries[pager.settledPage]) }
+    BackHandler(enabled = current != Tab.Alarm) {
+        scope.launch { pager.animateScrollToPage(Tab.Alarm.ordinal) }
+    }
+
+    val timers by viewModel.timers.collectAsStateWithLifecycle()
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
+    val now by viewModel.now.collectAsStateWithLifecycle()
+    val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
+
+    Scaffold(
+        // Pinned above the tabs, as in Contacts: pages scroll behind it. The strip is opaque in
+        // the background colour (status bar included) so nothing shows through around the pill.
+        topBar = {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                SearchPill(
+                    onClick = { open(Screen.Search) },
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    trailing = {
+                        IconButton(onClick = { open(Screen.Settings) }) {
+                            Icon(Icons.Rounded.Settings, stringResource(R.string.settings))
+                        }
+                    },
+                )
+            }
+        },
+        floatingActionButton = {
+            if (current == Tab.Alarm) {
+                FloatingActionButton(onClick = { open(Screen.EditAlarm(null)) }) {
+                    Icon(Icons.Rounded.Add, stringResource(R.string.add_alarm))
+                }
+            }
+        },
+        bottomBar = {
+            BottomBar {
+                Tab.entries.forEach { entry ->
+                    val selected = entry == current
+                    ShortNavigationBarItem(
+                        selected = selected,
+                        onClick = { scope.launch { pager.animateScrollToPage(entry.ordinal) } },
+                        icon = { Icon(if (selected) entry.selectedIcon else entry.icon, contentDescription = null) },
+                        label = { Text(stringResource(entry.label)) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { Tab.entries[it] }) { page ->
+            when (Tab.entries[page]) {
+                Tab.Alarm -> AlarmsTab(
+                    alarms = alarms,
+                    use24 = use24,
+                    contentPadding = padding,
+                    onOpen = { open(Screen.EditAlarm(it)) },
+                    onToggle = viewModel::setEnabled,
+                    onAdd = { open(Screen.EditAlarm(null)) },
+                )
+
+                Tab.Timer -> TimerTab(
+                    timers = timers,
+                    presets = presets,
+                    now = now,
+                    contentPadding = padding,
+                    onStart = viewModel::startTimer,
+                    onSave = viewModel::savePreset,
+                    onStartPreset = { preset -> viewModel.startTimer(preset.label, preset.totalMillis) },
+                    onDeletePreset = viewModel::deletePreset,
+                    onPause = viewModel::pauseTimer,
+                    onResume = viewModel::resumeTimer,
+                    onDelete = viewModel::deleteTimer,
+                )
+
+                Tab.Stopwatch -> StopwatchTab(
+                    state = stopwatch,
+                    contentPadding = padding,
+                    onStart = viewModel::startStopwatch,
+                    onPause = viewModel::pauseStopwatch,
+                    onReset = viewModel::resetStopwatch,
+                    onLap = viewModel::lap,
+                )
+            }
+        }
+    }
+}

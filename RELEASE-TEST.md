@@ -1,0 +1,86 @@
+# Release test checklist
+
+Run this list on one phone with Android 16 or later, before you ship a release build.
+The release build is minified with R8, so class names change. Check that alarms and timers still work.
+
+## Set up
+
+1. Build the APK: `./gradlew :app:assembleRelease`.
+2. Install it: `adb install app/build/outputs/apk/release/clock-release.apk`.
+3. Open the app. Allow notifications and exact alarms when the app asks.
+4. In Settings, set the snooze length to 5 minutes.
+
+The release build uses the debug signing key unless you add a `keystore.properties` file in the
+project root with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. The build warns you
+when it uses the debug key. Uninstall an earlier build if the signing key changes.
+
+## Alarm ring and snooze
+
+- [ ] Add an alarm 2 minutes from now. Lock the phone.
+- [ ] The alarm rings at the right time. The ring screen shows the time and the alarm label.
+- [ ] Sound and vibration work. Dismiss stops both.
+- [ ] Ring the alarm again and tap **Snooze**.
+- [ ] The phone rings again 5 minutes later.
+- [ ] Dismiss stops it. The alarm list shows the next alarm time.
+
+## Restart the phone
+
+R8 renames app classes, so check that the alarm still rings after a restart.
+
+- [ ] Set an alarm 10 minutes from now.
+- [ ] Restart the phone. Do not open the app after the restart.
+- [ ] The alarm rings at the right time.
+- [ ] Open the app. The alarm is still on and shows its next time.
+- [ ] Start a 10 minute timer, restart the phone, and do not open the app. The timer's notification appears at the end.
+
+## Timer finish
+
+- [ ] On the Timer tab, start a 1-minute timer. Lock the phone.
+- [ ] At the end, a notification appears and the phone plays the alarm sound.
+- [ ] Tap the notification. The app opens on the Timer tab and shows that the timer has finished.
+- [ ] Start a timer and stop it before the end. No notification appears.
+
+## Saved timers
+
+- [ ] On the Timer tab, set 0:07:00, type "Egg" and tap **Save timer**.
+- [ ] Save a second one: 0:40:00 and "Hair dye".
+- [ ] Both show under **Saved timers**. Close the app and open it again: both are still there.
+- [ ] Tap **Start** on "Egg". It counts down under **Timers** with the name "Egg".
+- [ ] Tap **Start** on "Hair dye". Both timers count down at the same time.
+- [ ] Lock the phone. Each timer gives its own notification, with its own name, at its own end.
+- [ ] Pause a running timer, then resume it. The time left is right.
+- [ ] Delete a saved timer. It is gone after the app restarts.
+- [ ] Tap **Dismiss** on a finished timer. It leaves the list.
+
+## Alarm sound
+
+- [ ] Open an alarm. The **Sound** row shows the phone's default alarm sound.
+- [ ] Tap the row. The picker lists the alarm sounds on the phone, with the default marked.
+- [ ] Tap a sound in the list. It plays at once, and the previous sound stops.
+- [ ] Close the picker while a sound plays. The sound stops.
+- [ ] Choose another sound and save the alarm. The row shows that sound.
+- [ ] Let the alarm ring: it plays the chosen sound.
+- [ ] In the picker, tap **Change in Sound & vibration**. The phone's Sound & vibration settings open.
+- [ ] Set the phone's alarm sound there, use an alarm with **System default**, and check that it plays the new sound.
+- [ ] Set an alarm on a phone where the chosen sound has been removed (or change the sound file). The alarm still rings with the default sound.
+
+## Search screen
+
+- [ ] Tap the search pill at the top of the Alarm tab. The search screen opens.
+- [ ] Type a letter. The list shows only alarms that match.
+- [ ] Type text that matches no alarm. The screen shows the empty message.
+- [ ] The clear button empties the field. The back arrow returns to the alarm list.
+
+## Dark mode
+
+Set the phone to dark mode. Check each screen. Text must be light and clear. No black text on a dark page.
+
+- [ ] Alarm list
+- [ ] Timer
+- [ ] Stopwatch
+- [ ] Alarm edit screen (add an alarm)
+- [ ] Search screen
+- [ ] Settings
+- [ ] Ring screen (start an alarm)
+
+Set the phone back to light mode and check the same screens.
