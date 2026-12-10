@@ -24,6 +24,8 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FloatingActionButton
@@ -68,8 +70,8 @@ import kotlinx.coroutines.launch
 enum class Tab(@param:StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
     Clock(R.string.tab_clock, Icons.Outlined.Schedule, Icons.Filled.Schedule),
     Alarm(R.string.tab_alarm, Icons.Outlined.Alarm, Icons.Filled.Alarm),
-    Timer(R.string.tab_timer, Icons.Outlined.Timer, Icons.Filled.Timer),
-    Stopwatch(R.string.tab_stopwatch, Icons.Outlined.AvTimer, Icons.Filled.AvTimer),
+    Timer(R.string.tab_timer, Icons.Outlined.HourglassBottom, Icons.Filled.HourglassBottom),
+    Stopwatch(R.string.tab_stopwatch, Icons.Outlined.Timer, Icons.Filled.Timer),
 }
 
 /**
