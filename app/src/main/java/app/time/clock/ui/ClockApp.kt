@@ -3,6 +3,7 @@ package app.time.clock.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,9 +18,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AvTimer
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
@@ -57,11 +60,13 @@ import app.time.clock.ui.components.SearchPill
 import app.time.clock.ui.settings.SettingsScreen
 import app.time.clock.ui.stopwatch.StopwatchTab
 import app.time.clock.ui.timer.TimerTab
+import app.time.clock.ui.worldclock.ClockTab
 import app.time.clock.util.TimeText
 import kotlinx.coroutines.launch
 
-/** The three bottom tabs, in order. Alarm is home. */
+/** The bottom tabs, in order. The clock is home, then the alarms. */
 enum class Tab(@param:StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Clock(R.string.tab_clock, Icons.Outlined.Schedule, Icons.Filled.Schedule),
     Alarm(R.string.tab_alarm, Icons.Outlined.Alarm, Icons.Filled.Alarm),
     Timer(R.string.tab_timer, Icons.Outlined.Timer, Icons.Filled.Timer),
     Stopwatch(R.string.tab_stopwatch, Icons.Outlined.AvTimer, Icons.Filled.AvTimer),
@@ -128,9 +133,10 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     }
 }
 
-private fun initialTab(intent: Intent?): Tab = when (intent?.getStringExtra(Timers.EXTRA_TAB)) {
-    Timers.TAB_TIMER -> Tab.Timer
-    else -> Tab.Alarm
+private fun initialTab(intent: Intent?): Tab = when {
+    intent?.action == AlarmClock.ACTION_SHOW_ALARMS -> Tab.Alarm
+    intent?.getStringExtra(Timers.EXTRA_TAB) == Timers.TAB_TIMER -> Tab.Timer
+    else -> Tab.Clock
 }
 
 /** The end of a timer is announced by a notification, which needs the user's permission. */
@@ -168,10 +174,11 @@ private fun Home(
     // targetPage, not currentPage, so the bar and button follow a swipe as soon as it's let go.
     val current = Tab.entries[pager.targetPage]
     LaunchedEffect(pager.settledPage) { onTabChange(Tab.entries[pager.settledPage]) }
-    BackHandler(enabled = current != Tab.Alarm) {
-        scope.launch { pager.animateScrollToPage(Tab.Alarm.ordinal) }
+    BackHandler(enabled = current != Tab.entries.first()) {
+        scope.launch { pager.animateScrollToPage(Tab.entries.first().ordinal) }
     }
 
+    val places by viewModel.places.collectAsStateWithLifecycle()
     val timers by viewModel.timers.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
@@ -216,6 +223,14 @@ private fun Home(
     ) { padding ->
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { Tab.entries[it] }) { page ->
             when (Tab.entries[page]) {
+                Tab.Clock -> ClockTab(
+                    places = places,
+                    use24 = use24,
+                    contentPadding = padding,
+                    onAdd = viewModel::addPlace,
+                    onRemove = viewModel::removePlace,
+                )
+
                 Tab.Alarm -> AlarmsTab(
                     alarms = alarms,
                     use24 = use24,

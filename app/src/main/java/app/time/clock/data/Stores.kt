@@ -113,6 +113,41 @@ class TimerStore private constructor(private val context: Context) {
     }
 }
 
+/** The places on the world clock, as zone ids from the phone's own time zone database. */
+class WorldClockStore private constructor(private val context: Context) {
+
+    private val key = stringPreferencesKey("world_clock")
+
+    /** The user's list, or the default places until the user changes it. */
+    val zones: Flow<List<String>> = context.clockData.data
+        .map { preferences -> decodeZones(preferences[key]) ?: defaultZones() }
+        .flowOn(Dispatchers.IO)
+
+    suspend fun add(zone: String) {
+        context.clockData.edit { preferences ->
+            val list = decodeZones(preferences[key]) ?: defaultZones()
+            if (zone !in list) preferences[key] = encodeZones(list + zone)
+        }
+    }
+
+    suspend fun remove(zone: String) {
+        context.clockData.edit { preferences ->
+            val list = decodeZones(preferences[key]) ?: defaultZones()
+            preferences[key] = encodeZones(list - zone)
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: WorldClockStore? = null
+
+        fun get(context: Context): WorldClockStore =
+            instance ?: synchronized(this) {
+                instance ?: WorldClockStore(context.applicationContext).also { instance = it }
+            }
+    }
+}
+
 /** How the clock behaves: snooze length, when ringing goes quiet, and how times are written. */
 data class Settings(
     val snoozeMinutes: Int = 10,

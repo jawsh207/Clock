@@ -2,6 +2,7 @@
     <string name="app_name">Clock</string>
 
     <!-- Tabs -->
+    <string name="tab_clock">Clock</string>
     <string name="tab_alarm">Alarm</string>
     <string name="tab_timer">Timer</string>
     <string name="tab_stopwatch">Stopwatch</string>
@@ -20,6 +21,16 @@
     <string name="reset">Reset</string>
     <string name="clear_search">Clear search</string>
     <string name="allow">Allow</string>
+
+    <!-- World clock -->
+    <string name="your_time">Your time</string>
+    <string name="places">Places</string>
+    <string name="add_place">Add place</string>
+    <string name="search_places">Search places</string>
+    <string name="no_places">No places</string>
+    <string name="no_places_body">Add a place to see its time here.</string>
+    <string name="day_ahead">+1 day</string>
+    <string name="day_behind">-1 day</string>
 
     <!-- Alarms -->
     <string name="alarms">Alarms</string>

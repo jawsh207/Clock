@@ -14,6 +14,7 @@ import app.time.clock.data.TimeFormat
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerPreset
 import app.time.clock.data.TimerStore
+import app.time.clock.data.WorldClockStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,12 +40,31 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val alarmStore = AlarmStore.get(context)
     private val settingsStore = SettingsStore.get(context)
     private val timerStore = TimerStore.get(context)
+    private val worldClockStore = WorldClockStore.get(context)
 
     val alarms: StateFlow<List<Alarm>> = alarmStore.alarms
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val settings: StateFlow<Settings> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
+    // World clock
+
+    /** The places the clock shows, as zone ids. The default places show until the user changes them. */
+    val places: StateFlow<List<String>> = worldClockStore.zones
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addPlace(zone: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { worldClockStore.add(zone) }
+        }
+    }
+
+    fun removePlace(zone: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { worldClockStore.remove(zone) }
+        }
+    }
 
     // Alarms
 
