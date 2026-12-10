@@ -181,6 +181,7 @@ private fun Home(
     }
 
     val places by viewModel.places.collectAsStateWithLifecycle()
+    val offeredZones by viewModel.offeredZones.collectAsStateWithLifecycle()
     val timers by viewModel.timers.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
@@ -227,6 +228,7 @@ private fun Home(
             when (Tab.entries[page]) {
                 Tab.Clock -> ClockTab(
                     places = places,
+                    offeredZones = offeredZones,
                     use24 = use24,
                     contentPadding = padding,
                     onAdd = viewModel::addPlace,

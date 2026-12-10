@@ -31,6 +31,7 @@
     <string name="no_places_body">Add a place to see its time here.</string>
     <string name="day_ahead">+1 day</string>
     <string name="day_behind">-1 day</string>
+    <string name="delete_place">Remove %1$s</string>
 
     <!-- Alarms -->
     <string name="alarms">Alarms</string>

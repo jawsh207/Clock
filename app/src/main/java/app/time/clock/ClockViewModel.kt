@@ -15,12 +15,15 @@ import app.time.clock.data.Timer
 import app.time.clock.data.TimerPreset
 import app.time.clock.data.TimerStore
 import app.time.clock.data.WorldClockStore
+import app.time.clock.data.defaultZones
+import app.time.clock.data.zoneIds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -50,9 +53,17 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     // World clock
 
-    /** The places the clock shows, as zone ids. The default places show until the user changes them. */
+    /**
+     * The places the clock shows, as zone ids. The default places show until the user changes
+     * them, and they are also the first value, so the tab never flashes an empty list.
+     */
     val places: StateFlow<List<String>> = worldClockStore.zones
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), defaultZones())
+
+    /** Every place the picker offers. Worked out once, off the main thread. */
+    val offeredZones: StateFlow<List<String>> = flow {
+        emit(withContext(Dispatchers.IO) { zoneIds() })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun addPlace(zone: String) {
         viewModelScope.launch {

@@ -118,21 +118,24 @@ class WorldClockStore private constructor(private val context: Context) {
 
     private val key = stringPreferencesKey("world_clock")
 
-    /** The user's list, or the default places until the user changes it. */
+    /**
+     * The user's list, or the default places until the user changes it. Ids that a time zone
+     * update removed are dropped, so they cannot block the same place from being added again.
+     */
     val zones: Flow<List<String>> = context.clockData.data
-        .map { preferences -> decodeZones(preferences[key]) ?: defaultZones() }
+        .map { preferences -> knownZones(decodeZones(preferences[key]) ?: defaultZones()) }
         .flowOn(Dispatchers.IO)
 
     suspend fun add(zone: String) {
         context.clockData.edit { preferences ->
-            val list = decodeZones(preferences[key]) ?: defaultZones()
+            val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             if (zone !in list) preferences[key] = encodeZones(list + zone)
         }
     }
 
     suspend fun remove(zone: String) {
         context.clockData.edit { preferences ->
-            val list = decodeZones(preferences[key]) ?: defaultZones()
+            val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             preferences[key] = encodeZones(list - zone)
         }
     }

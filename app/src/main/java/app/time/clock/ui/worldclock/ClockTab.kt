@@ -1,7 +1,6 @@
 package app.time.clock.ui.worldclock
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,13 +10,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,26 +31,26 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.time.clock.R
+import app.time.clock.data.dayDifference
+import app.time.clock.data.offsetLabel
+import app.time.clock.data.timeText
 import app.time.clock.data.zoneCityName
-import app.time.clock.data.zoneIds
+import app.time.clock.ui.components.EmptyState
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.segmentShape
-import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
@@ -58,6 +60,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun ClockTab(
     places: List<String>,
+    offeredZones: List<String>,
     use24: Boolean,
     contentPadding: PaddingValues,
     onAdd: (String) -> Unit,
@@ -72,7 +75,6 @@ fun ClockTab(
     }
     var adding by rememberSaveable { mutableStateOf(false) }
     val home = ZoneId.systemDefault()
-    // A saved place can be gone after a time zone update: skip it rather than crash.
     val shown = places.mapNotNull { id -> runCatching { ZoneId.of(id) }.getOrNull() }
 
     Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
@@ -84,27 +86,32 @@ fun ClockTab(
         SectionHeader(stringResource(R.string.places))
         Column(Modifier.padding(horizontal = 16.dp)) {
             if (shown.isEmpty()) {
-                Text(
-                    stringResource(R.string.no_places_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 12.dp),
+                EmptyState(
+                    icon = Icons.Outlined.Public,
+                    title = stringResource(R.string.no_places),
+                    body = stringResource(R.string.no_places_body),
+                    action = {
+                        OutlinedButton(onClick = { adding = true }) {
+                            Text(stringResource(R.string.add_place))
+                        }
+                    },
                 )
-            }
-            shown.forEachIndexed { index, zone ->
-                if (index > 0) Spacer(Modifier.height(SEGMENT_GAP))
-                ZoneCard(
-                    zone = zone,
-                    now = now,
-                    home = home,
-                    use24 = use24,
-                    shape = segmentShape(index, shown.size),
-                    onRemove = { onRemove(zone.id) },
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.add_place))
+            } else {
+                shown.forEachIndexed { index, zone ->
+                    if (index > 0) Spacer(Modifier.height(SEGMENT_GAP))
+                    ZoneCard(
+                        zone = zone,
+                        now = now,
+                        home = home,
+                        use24 = use24,
+                        shape = segmentShape(index, shown.size),
+                        onRemove = { onRemove(zone.id) },
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.add_place))
+                }
             }
         }
         Spacer(Modifier.height(96.dp))
@@ -112,6 +119,7 @@ fun ClockTab(
 
     if (adding) {
         AddPlaceDialog(
+            offered = offeredZones,
             existing = places,
             now = now,
             use24 = use24,
@@ -134,14 +142,17 @@ private fun ZoneCard(
     shape: Shape,
     onRemove: (() -> Unit)? = null,
 ) {
+    val city = zoneCityName(zone.id)
     val day = dayDifference(now, zone, home)
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceBright, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .padding(start = 20.dp, end = if (onRemove != null) 4.dp else 20.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(zoneCityName(zone.id), style = MaterialTheme.typography.titleMedium)
+                Text(city, style = MaterialTheme.typography.titleMedium)
                 Text(
                     offsetLabel(zone, now),
                     style = MaterialTheme.typography.bodySmall,
@@ -160,7 +171,10 @@ private fun ZoneCard(
             }
             if (onRemove != null) {
                 IconButton(onClick = onRemove) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.delete))
+                    Icon(
+                        Icons.Rounded.Close,
+                        stringResource(R.string.delete_place, city),
+                    )
                 }
             }
         }
@@ -170,6 +184,7 @@ private fun ZoneCard(
 /** Picks a place from the phone's own time zone ids, with a search box. */
 @Composable
 private fun AddPlaceDialog(
+    offered: List<String>,
     existing: List<String>,
     now: Long,
     use24: Boolean,
@@ -177,10 +192,10 @@ private fun AddPlaceDialog(
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val all = remember { zoneIds() }
-    val shown = remember(query, existing) {
+    val zones = remember(offered) { offered.map { id -> id to ZoneId.of(id) } }
+    val shown = remember(query, zones, existing) {
         val text = query.trim()
-        all.filter { id ->
+        zones.filter { (id, _) ->
             id !in existing && (text.isEmpty() || zoneCityName(id).contains(text, true) || id.contains(text, true))
         }
     }
@@ -197,27 +212,31 @@ private fun AddPlaceDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
-                    items(shown) { id ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable { onPick(id) }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(zoneCityName(id), style = MaterialTheme.typography.bodyLarge)
+                if (zones.isEmpty()) {
+                    CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp))
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
+                        items(shown, key = { (id, _) -> id }) { (id, zone) ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { onPick(id) }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(zoneCityName(id), style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        offsetLabel(zone, now),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Text(
-                                    offsetLabel(ZoneId.of(id), now),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    timeText(now, zone, use24),
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text(
-                                timeText(now, ZoneId.of(id), use24),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }
@@ -227,24 +246,4 @@ private fun AddPlaceDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
-}
-
-/** "14:05" or "2:05 PM". */
-private fun timeText(now: Long, zone: ZoneId, use24: Boolean): String {
-    val pattern = if (use24) "HH:mm" else "h:mm a"
-    return DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
-        .format(Instant.ofEpochMilli(now).atZone(zone))
-}
-
-/** "GMT", "GMT+05:30" or "GMT-08:00" for the zone at [now]. */
-private fun offsetLabel(zone: ZoneId, now: Long): String {
-    val offset: ZoneOffset = zone.rules.getOffset(Instant.ofEpochMilli(now))
-    return if (offset.totalSeconds == 0) "GMT" else "GMT" + offset.id
-}
-
-/** 1 when the place is a day ahead of the phone, -1 when a day behind, 0 on the same day. */
-private fun dayDifference(now: Long, zone: ZoneId, home: ZoneId): Int {
-    val there = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    val here = Instant.ofEpochMilli(now).atZone(home).toLocalDate()
-    return there.compareTo(here).coerceIn(-1, 1)
 }

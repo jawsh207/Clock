@@ -1,6 +1,10 @@
 package app.time.clock.data
 
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.json.JSONArray
 
 /**
@@ -43,7 +47,48 @@ fun defaultZones(): List<String> {
 fun zoneCityName(id: String): String =
     id.substringAfterLast('/').replace('_', ' ').ifBlank { id }
 
-/** Every zone id this phone offers, without the technical ones. */
+/** Old country-wide ids such as "US/Central": not a place, so the picker leaves them out. */
+private val LEGACY_COUNTRY_IDS = setOf(
+    "US", "Canada", "Mexico", "Brazil", "Chile", "Cuba", "Egypt", "Eire", "GB", "GB-Eire",
+    "Hongkong", "Iceland", "Iran", "Israel", "Jamaica", "Japan", "Kwajalein", "Libya", "Navajo",
+    "NZ", "NZ-CHAT", "Poland", "Portugal", "PRC", "ROC", "ROK", "Singapore", "Turkey", "W-SU",
+)
+
+/**
+ * Every place this phone offers, without the technical ids and without two ids for one city
+ * ("America/Buenos_Aires" and "America/Argentina/Buenos_Aires" both mean Buenos Aires).
+ */
 fun zoneIds(): List<String> = ZoneId.getAvailableZoneIds()
-    .filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+    .filter { id ->
+        id.contains('/') &&
+            !id.startsWith("Etc/") &&
+            !id.startsWith("SystemV/") &&
+            id.substringBefore('/') !in LEGACY_COUNTRY_IDS
+    }
+    .sortedWith(compareBy({ zoneCityName(it) }, { it.length }, { it }))
+    .distinctBy { zoneCityName(it) }
     .sortedBy { zoneCityName(it) }
+
+/** Drops ids this phone no longer knows, so a time zone update cannot leave a dead place behind. */
+fun knownZones(zones: List<String>): List<String> =
+    zones.filter { id -> runCatching { ZoneId.of(id) }.isSuccess }
+
+/** "14:05" or "2:05 PM": the time in [zone] at [now]. */
+fun timeText(now: Long, zone: ZoneId, use24: Boolean): String {
+    val pattern = if (use24) "HH:mm" else "h:mm a"
+    return DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
+        .format(Instant.ofEpochMilli(now).atZone(zone))
+}
+
+/** "GMT", "GMT+05:30" or "GMT-08:00" for [zone] at [now], daylight saving included. */
+fun offsetLabel(zone: ZoneId, now: Long): String {
+    val offset: ZoneOffset = zone.rules.getOffset(Instant.ofEpochMilli(now))
+    return if (offset.totalSeconds == 0) "GMT" else "GMT" + offset.id
+}
+
+/** 1 when [zone] is a day ahead of [home] at [now], -1 when a day behind, 0 on the same day. */
+fun dayDifference(now: Long, zone: ZoneId, home: ZoneId): Int {
+    val there = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val here = Instant.ofEpochMilli(now).atZone(home).toLocalDate()
+    return there.compareTo(here).coerceIn(-1, 1)
+}
