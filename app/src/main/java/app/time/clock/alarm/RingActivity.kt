@@ -37,10 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,7 +50,9 @@ import app.time.clock.data.Settings
 import app.time.clock.data.SettingsStore
 import app.time.clock.ui.theme.ClockTheme
 import app.time.clock.util.TimeText
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -72,6 +71,9 @@ class RingActivity : ComponentActivity() {
     private var vibrator: Vibrator? = null
     private var soundStopped = false
 
+    /** Work that must finish after the screen closes: saving the alarm, or setting the snooze. */
+    private val afterClose = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ringing = Alarms.fromIntent(intent)
@@ -85,25 +87,24 @@ class RingActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         setContent {
-            // The settings are read once here, off the main thread, and the sound and the screen
-            // both use them.
-            val settings by produceState(initialValue = Settings()) {
-                value = withContext(Dispatchers.IO) { SettingsStore.get(this@RingActivity).settings.first() }
-            }
-            // Starts once, even when the saved settings equal the defaults above.
-            var ringingStarted by remember { mutableStateOf(false) }
-            LaunchedEffect(settings) {
-                if (!ringingStarted) {
-                    ringingStarted = true
-                    startRinging(settings)
+            // Null until the saved settings are read. Ringing waits for them, so the snooze length
+            // and the silence time are the user's, not the defaults. The screen shows the
+            // defaults for the moment before that.
+            val settings by produceState<Settings?>(initialValue = null) {
+                value = withContext(Dispatchers.IO) {
+                    SettingsStore.get(this@RingActivity).settings.first()
                 }
             }
-            val use24 = TimeText.use24Hour(this, settings.timeFormat)
+            LaunchedEffect(settings) {
+                settings?.let { startRinging(it) }
+            }
+            val shown = settings ?: Settings()
+            val use24 = TimeText.use24Hour(this, shown.timeFormat)
             ClockTheme {
                 RingScreen(
                     alarm = ringing,
                     use24 = use24,
-                    snoozeMinutes = settings.snoozeMinutes,
+                    snoozeMinutes = shown.snoozeMinutes,
                     onSnooze = ::snooze,
                     onDismiss = ::dismiss,
                 )
@@ -166,16 +167,19 @@ class RingActivity : ComponentActivity() {
     private fun dismiss() {
         val ringing = alarm ?: return finish()
         stopSound()
-        lifecycleScope.launch(Dispatchers.IO) {
-            val store = AlarmStore.get(this@RingActivity)
+        // This runs outside the screen's scope, so closing the screen cannot stop it.
+        afterClose.launch {
+            // The screen may be gone by now, so the work uses the app's own context.
+            val app = applicationContext
+            val store = AlarmStore.get(app)
             val saved = store.get(ringing.id)
             when {
                 saved == null -> Unit
-                saved.repeats -> Alarms.schedule(this@RingActivity, saved)
+                saved.repeats -> Alarms.schedule(app, saved)
                 // A one-time alarm is turned off once it has rung.
                 else -> {
                     store.upsert(saved.copy(enabled = false))
-                    Alarms.cancel(this@RingActivity, saved)
+                    Alarms.cancel(app, saved)
                 }
             }
         }
@@ -186,9 +190,10 @@ class RingActivity : ComponentActivity() {
     private fun snooze() {
         val ringing = alarm ?: return finish()
         stopSound()
-        lifecycleScope.launch(Dispatchers.IO) {
-            val minutes = SettingsStore.get(this@RingActivity).settings.first().snoozeMinutes
-            Alarms.snooze(this@RingActivity, ringing, minutes)
+        afterClose.launch {
+            val app = applicationContext
+            val minutes = SettingsStore.get(app).settings.first().snoozeMinutes
+            Alarms.snooze(app, ringing, minutes)
         }
         finish()
     }

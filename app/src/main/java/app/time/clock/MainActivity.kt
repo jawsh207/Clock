@@ -20,7 +20,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Notifications.createChannels(this)
-        launchIntent = intent
+        // Only a fresh start uses the intent. After a rotation or a restore, the saved tab and
+        // screen come back by themselves, and the old intent must not move them again.
+        launchIntent = if (savedInstanceState == null) intent else null
         enableEdgeToEdge()
         setContent {
             ClockTheme {

@@ -80,7 +80,7 @@ enum class Tab(@param:StringRes val label: Int, val icon: ImageVector, val selec
 fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     AskForNotifications()
 
-    var tab by rememberSaveable { mutableStateOf(initialTab(intent)) }
+    var tab by rememberSaveable { mutableStateOf(requestedTab(intent) ?: Tab.Clock) }
     val stack = rememberBackStack()
     val open: (Screen) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -147,8 +147,6 @@ private fun requestedTab(intent: Intent?): Tab? = when {
     intent?.getStringExtra(Timers.EXTRA_TAB) == Timers.TAB_TIMER -> Tab.Timer
     else -> null
 }
-
-private fun initialTab(intent: Intent?): Tab = requestedTab(intent) ?: Tab.Clock
 
 /** The end of a timer is announced by a notification, which needs the user's permission. */
 @Composable

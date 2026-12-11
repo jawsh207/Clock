@@ -24,6 +24,8 @@ when it uses the debug key. Uninstall an earlier build if the signing key change
 - [ ] Dismiss stops it. The alarm list shows the next alarm time.
 - [ ] Dismiss an alarm and stay on the Alarm tab. The line above the alarms counts down to the
       next alarm. It does not stay at "less than a minute".
+- [ ] In Settings, set **Silence after** to 1 minute. Let an alarm ring. The sound stops after
+      1 minute, not after 5. Set it back to 5 minutes afterwards.
 
 ## Alarm tab from outside the app
 
@@ -32,6 +34,22 @@ when it uses the debug key. Uninstall an earlier build if the signing key change
       The app moves to the Alarm tab.
 - [ ] If the phone offers an "Alarms" shortcut for this app (long press the app icon), tap it.
       The app opens on the Alarm tab.
+
+## Turn the phone
+
+The main screen stays upright, so turning the phone does not rebuild it. A rebuild also happens when
+the phone changes the display or the font size, or when Android is low on memory. These steps check
+the same thing.
+
+- [ ] Open the next alarm from the status bar. The app shows the Alarm tab.
+- [ ] Open Settings in the app. Turn the phone to landscape and back. The app still shows Settings.
+      It does not jump to the Alarm tab.
+- [ ] Turn on **Developer options > Don't keep activities**. Open the next alarm from the status
+      bar, open Settings, press Home, then open the app again from the recent apps list.
+      The app shows Settings, not the Alarm tab.
+- [ ] Turn **Don't keep activities** off again.
+- [ ] While an alarm rings, turn the phone to landscape and back. The sound does not stop,
+      and the **Snooze** and **Dismiss** buttons are still there.
 
 ## Restart the phone
 
