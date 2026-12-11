@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.AlarmClock
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -203,6 +204,7 @@ private fun Home(
     open: (Screen) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val pager = rememberPagerState(initialPage = tab.ordinal) { Tab.entries.size }
     // targetPage, not currentPage, so the bar and button follow a swipe as soon as it's let go.
     val current = Tab.entries[pager.targetPage]
@@ -284,7 +286,18 @@ private fun Home(
                     use24 = use24,
                     contentPadding = padding,
                     onOpen = { open(Screen.EditAlarm(it)) },
-                    onToggle = viewModel::setEnabled,
+                    // A switch that turns an alarm on says so, with the time it will ring.
+                    onToggle = { alarm, on ->
+                        viewModel.setEnabled(alarm, on)
+                        if (on) {
+                            val time = TimeText.clock(alarm.hour, alarm.minute, use24)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.alarm_set_for, time),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
                     onAdd = { open(Screen.EditAlarm(null)) },
                     highlight = (landing as? Landing.OnAlarm)?.id,
                 )

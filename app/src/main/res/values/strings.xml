@@ -47,6 +47,7 @@
     <string name="new_alarm">New alarm</string>
     <string name="edit_alarm">Edit alarm</string>
     <string name="next_alarm_in">Next alarm in %1$s</string>
+    <string name="alarm_set_for">Alarm set for %1$s</string>
     <string name="no_alarms">No alarms</string>
     <string name="no_alarms_body">Add an alarm to wake up on time.</string>
     <string name="no_results">Nothing found</string>
