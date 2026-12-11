@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.AlarmClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -188,16 +187,11 @@ object RingAlert {
     }
 
     /**
-     * The note's buttons: the same alarm or timer, with another action and an address of its own.
-     * The receiver is named, because a message with no name and no filter reaches no one.
+     * The note's buttons: the same alarm or timer, with another action. The receiver is named,
+     * because a message with no name and no filter reaches no one.
      */
     private fun button(context: Context, ring: Intent, action: String): PendingIntent {
-        val address = "${ring.data ?: "clock://ring"}/$action"
-        val intent = Intent(context, RingReceiver::class.java)
-            .setAction(action)
-            .setData(Uri.parse(address))
-            // The alarm or the timer travels as the ring carries it.
-            .putExtras(ring)
+        val intent = Intent(ring).setClass(context, RingReceiver::class.java).setAction(action)
         return PendingIntent.getBroadcast(context, 0, intent, RING_FLAGS)
     }
 }

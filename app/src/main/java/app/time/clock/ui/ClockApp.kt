@@ -291,11 +291,8 @@ private fun Home(
                         viewModel.setEnabled(alarm, on)
                         if (on) {
                             val time = TimeText.clock(alarm.hour, alarm.minute, use24)
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.alarm_set_for, time),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            val text = context.getString(R.string.alarm_set_for, time)
+                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
                         }
                     },
                     onAdd = { open(Screen.EditAlarm(null)) },
