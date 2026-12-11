@@ -22,6 +22,16 @@ when it uses the debug key. Uninstall an earlier build if the signing key change
 - [ ] Ring the alarm again and tap **Snooze**.
 - [ ] The phone rings again 5 minutes later.
 - [ ] Dismiss stops it. The alarm list shows the next alarm time.
+- [ ] Dismiss an alarm and stay on the Alarm tab. The line above the alarms counts down to the
+      next alarm. It does not stay at "less than a minute".
+
+## Alarm tab from outside the app
+
+- [ ] Open the app and go to the Stopwatch tab.
+- [ ] Tap the next alarm in the phone's status bar or notification shade.
+      The app moves to the Alarm tab.
+- [ ] If the phone offers an "Alarms" shortcut for this app (long press the app icon), tap it.
+      The app opens on the Alarm tab.
 
 ## Restart the phone
 
@@ -38,7 +48,13 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 - [ ] On the Timer tab, start a 1-minute timer. Lock the phone.
 - [ ] At the end, a notification appears and the phone plays the alarm sound.
 - [ ] Tap the notification. The app opens on the Timer tab and shows that the timer has finished.
+- [ ] Open the app, go to the Alarm tab, then tap a timer's notification.
+      The app moves to the Timer tab. If a screen covers the tabs, the app goes back to the tabs.
 - [ ] Start a timer and stop it before the end. No notification appears.
+- [ ] Watch a timer count down its last 2 seconds. It shows "00:01" until the end, then shows
+      "Time's up". It does not stop at "00:00" while the timer still runs.
+- [ ] Watch the moment a timer ends while the app is open. The card changes to "Time's up"
+      at once. The last second does not stay on the screen.
 
 ## Saved timers
 
@@ -71,10 +87,26 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 - [ ] Type text that matches no alarm. The screen shows the empty message.
 - [ ] The clear button empties the field. The back arrow returns to the alarm list.
 
+## Clock tab (world clock)
+
+- [ ] The **Your time** card shows the time where the phone is, the place, the time zone and the
+      offset, and the date under them.
+- [ ] The places below show their own time and offset. A place on another day shows "+1 day" or
+      "-1 day".
+- [ ] Tap **Add place**. The list opens. Type "tok" and pick Tokyo. The card appears in the list.
+- [ ] Remove a place with its X button. It leaves the list. Close the app and open it again: it
+      is still gone.
+- [ ] Remove every place. The empty message shows, with an **Add place** button.
+- [ ] Turn on the screen reader (TalkBack). Move through a place card. The card's time is read
+      out, and the X button is a separate item that you can tap on its own. Tapping the card
+      does not remove the place.
+- [ ] Set the screen reader off again. The other checks need no screen reader.
+
 ## Dark mode
 
 Set the phone to dark mode. Check each screen. Text must be light and clear. No black text on a dark page.
 
+- [ ] Clock tab, with the **Your time** card and the places
 - [ ] Alarm list
 - [ ] Timer
 - [ ] Stopwatch

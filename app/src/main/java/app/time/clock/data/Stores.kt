@@ -178,12 +178,6 @@ class SettingsStore private constructor(private val context: Context) {
         }
         .flowOn(Dispatchers.IO)
 
-    suspend fun current(): Settings = Settings(
-        snoozeMinutes = context.clockData.data.first()[snoozeKey] ?: 10,
-        silenceAfterMinutes = context.clockData.data.first()[silenceKey] ?: 5,
-        timeFormat = TimeFormat.System,
-    )
-
     suspend fun setSnoozeMinutes(minutes: Int) {
         context.clockData.edit { it[snoozeKey] = minutes }
     }

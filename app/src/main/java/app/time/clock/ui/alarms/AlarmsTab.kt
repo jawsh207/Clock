@@ -58,7 +58,8 @@ fun AlarmsTab(
             now = System.currentTimeMillis()
         }
     }
-    val next = remember(alarms) { alarms.mapNotNull { Alarms.nextTrigger(it) }.minOrNull() }
+    // Reckoned from the same clock as the label below it, so it moves on when a time passes.
+    val next = alarms.mapNotNull { Alarms.nextTrigger(it, now) }.minOrNull()
 
     Column(
         Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState()),

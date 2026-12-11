@@ -17,11 +17,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.AvTimer
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.filled.HourglassBottom
@@ -88,6 +86,14 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.size > 1, onBack = back)
 
+    // A later intent, such as a tap on a timer's notification, opens its tab: it also comes back
+    // out of any screen that covers the tabs. The app may already be open at this point.
+    LaunchedEffect(intent) {
+        val wanted = requestedTab(intent) ?: return@LaunchedEffect
+        tab = wanted
+        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+
     val context = LocalContext.current
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -135,11 +141,14 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     }
 }
 
-private fun initialTab(intent: Intent?): Tab = when {
+/** The tab an intent asks for, or null when it asks for none. */
+private fun requestedTab(intent: Intent?): Tab? = when {
     intent?.action == AlarmClock.ACTION_SHOW_ALARMS -> Tab.Alarm
     intent?.getStringExtra(Timers.EXTRA_TAB) == Timers.TAB_TIMER -> Tab.Timer
-    else -> Tab.Clock
+    else -> null
 }
+
+private fun initialTab(intent: Intent?): Tab = requestedTab(intent) ?: Tab.Clock
 
 /** The end of a timer is announced by a notification, which needs the user's permission. */
 @Composable
@@ -176,6 +185,10 @@ private fun Home(
     // targetPage, not currentPage, so the bar and button follow a swipe as soon as it's let go.
     val current = Tab.entries[pager.targetPage]
     LaunchedEffect(pager.settledPage) { onTabChange(Tab.entries[pager.settledPage]) }
+    // A tab picked outside the pages, such as by a notification, moves the pages to it too.
+    LaunchedEffect(tab) {
+        if (pager.settledPage != tab.ordinal) pager.scrollToPage(tab.ordinal)
+    }
     BackHandler(enabled = current != Tab.entries.first()) {
         scope.launch { pager.animateScrollToPage(Tab.entries.first().ordinal) }
     }

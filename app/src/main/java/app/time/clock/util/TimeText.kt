@@ -3,7 +3,6 @@ package app.time.clock.util
 import android.content.Context
 import android.text.format.DateFormat
 import app.time.clock.data.TimeFormat
-import java.util.Calendar
 
 /** How times and lengths of time are written. */
 object TimeText {
@@ -24,9 +23,12 @@ object TimeText {
             "%d:%02d %s".format(shown, minute, if (hour < 12) "AM" else "PM")
         }
 
-    /** "00:05:00" for a length of time, with hours only when there are some. */
+    /**
+     * "00:05:00" for a length of time, with hours only when there are some. It counts down, so
+     * the last part second still reads "00:01" and not "00:00", which means done.
+     */
     fun duration(millis: Long): String {
-        val total = (millis.coerceAtLeast(0) + 500) / 1000
+        val total = (millis.coerceAtLeast(0) + 999) / 1000
         val hours = total / 3600
         val minutes = (total % 3600) / 60
         val seconds = total % 60
@@ -56,18 +58,5 @@ object TimeText {
             minutes > 0 -> "$minutes min"
             else -> "less than a minute"
         }
-    }
-
-    /** The next time [hour]:[minute] happens after [now], in every-day form. */
-    fun nextOnDay(hour: Int, minute: Int, now: Long = System.currentTimeMillis()): Long {
-        val calendar = Calendar.getInstance().apply {
-            timeInMillis = now
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        if (calendar.timeInMillis <= now) calendar.add(Calendar.DAY_OF_YEAR, 1)
-        return calendar.timeInMillis
     }
 }

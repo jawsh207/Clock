@@ -42,7 +42,7 @@ object Timers {
     /** Removes [timer]'s pending end, and any notification it left. */
     fun cancel(context: Context, timer: Timer) {
         context.getSystemService(AlarmManager::class.java)?.cancel(done(context, timer))
-        runCatching { NotificationManagerCompat.from(context).cancel(notificationId(timer)) }
+        runCatching { NotificationManagerCompat.from(context).cancel(notificationId(timer.id)) }
     }
 
     /**
@@ -62,11 +62,11 @@ object Timers {
     }
 
     /** A stable notification id per timer, so one timer never replaces another's notification. */
-    fun notificationId(timer: Timer): Int = (timer.id % Int.MAX_VALUE).toInt()
+    fun notificationId(id: Long): Int = (id % Int.MAX_VALUE).toInt()
 
     private fun done(context: Context, timer: Timer): PendingIntent = PendingIntent.getBroadcast(
         context,
-        notificationId(timer),
+        notificationId(timer.id),
         Intent(context, TimerReceiver::class.java)
             .setAction(ACTION_DONE)
             // A different address per timer, so one timer never replaces another's end.
@@ -137,7 +137,6 @@ object Notifications {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        val notificationId = (id % Int.MAX_VALUE).toInt()
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId, notification) }
+        runCatching { NotificationManagerCompat.from(context).notify(Timers.notificationId(id), notification) }
     }
 }

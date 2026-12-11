@@ -101,9 +101,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The alarm with this id, or null when it has been deleted. */
-    fun find(id: Long?): Alarm? = alarms.value.firstOrNull { it.id == id }
-
     // Settings
 
     fun setSnoozeMinutes(minutes: Int) {
@@ -265,11 +262,19 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                 val clock = System.currentTimeMillis()
                 val running = timers.value.filter { it.running }
                 running.filter { it.remaining(clock) == 0L }.forEach(::markTimerDone)
-                if (running.any { it.remaining(clock) > 0L }) _now.value = clock
+                // The clock moves on while any timer runs, so the last tick shows "Time's up".
+                if (running.isNotEmpty()) _now.value = clock
                 if (_stopwatch.value.running) {
                     _stopwatch.update { it.copy(elapsedMillis = stopwatchElapsed()) }
                 }
-                delay(if (_stopwatch.value.running) 33 else 200)
+                // Fast for the stopwatch, steady for a countdown, slow while nothing runs.
+                delay(
+                    when {
+                        _stopwatch.value.running -> 33
+                        running.isNotEmpty() -> 200
+                        else -> 1_000
+                    },
+                )
             }
         }
     }

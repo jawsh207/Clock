@@ -35,8 +35,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -80,24 +84,26 @@ class RingActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { dismiss() }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val settings = Settings()
-        var loaded = settings
-        lifecycleScope.launch {
-            loaded = withContext(Dispatchers.IO) { SettingsStore.get(this@RingActivity).settings.first() }
-            // The user may have dismissed the alarm before the settings were read.
-            if (!isFinishing && !isDestroyed) startRinging(loaded)
-        }
-
         setContent {
-            val snappy by produceState(initialValue = loaded, key1 = Unit) {
+            // The settings are read once here, off the main thread, and the sound and the screen
+            // both use them.
+            val settings by produceState(initialValue = Settings()) {
                 value = withContext(Dispatchers.IO) { SettingsStore.get(this@RingActivity).settings.first() }
             }
-            val use24 = TimeText.use24Hour(this, snappy.timeFormat)
+            // Starts once, even when the saved settings equal the defaults above.
+            var ringingStarted by remember { mutableStateOf(false) }
+            LaunchedEffect(settings) {
+                if (!ringingStarted) {
+                    ringingStarted = true
+                    startRinging(settings)
+                }
+            }
+            val use24 = TimeText.use24Hour(this, settings.timeFormat)
             ClockTheme {
                 RingScreen(
                     alarm = ringing,
                     use24 = use24,
-                    snoozeMinutes = snappy.snoozeMinutes,
+                    snoozeMinutes = settings.snoozeMinutes,
                     onSnooze = ::snooze,
                     onDismiss = ::dismiss,
                 )

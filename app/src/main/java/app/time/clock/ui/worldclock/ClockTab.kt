@@ -179,11 +179,12 @@ private fun ZoneCard(
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceBright, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth()
-                .semantics(mergeDescendants = true) {}
                 .padding(start = 20.dp, end = if (onRemove != null) 4.dp else 20.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            // The two text columns are read as one item each. The remove button stays outside
+            // them, so a screen reader can reach it on its own.
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text(city, style = MaterialTheme.typography.titleMedium)
                 Text(
                     offsetLabel(zone, now),
@@ -191,7 +192,7 @@ private fun ZoneCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
                 Text(timeText(now, zone, use24), style = MaterialTheme.typography.headlineMedium)
                 if (day != 0) {
                     Text(
