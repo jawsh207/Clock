@@ -165,11 +165,7 @@ fun SettingsScreen(
                     // allows it, a ring shows the small card on the lock screen too.
                     if (!canUseFullScreen) {
                         Spacer(Modifier.height(8.dp))
-                        AllowRow(
-                            title = stringResource(R.string.settings_full_screen_allow),
-                            body = stringResource(R.string.settings_full_screen_allow_body),
-                            onClick = { openFullScreenSetting(context) },
-                        )
+                        AllowRow(onClick = { openFullScreenSetting(context) })
                     }
                 }
 
@@ -179,9 +175,9 @@ fun SettingsScreen(
     }
 }
 
-/** The phone still blocks the full ring screen: this row opens the page where it does not. */
+/** The phone does not allow full screen alarms yet: this row opens the page where it does. */
 @Composable
-private fun AllowRow(title: String, body: String, onClick: () -> Unit) {
+private fun AllowRow(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
@@ -193,8 +189,14 @@ private fun AllowRow(title: String, body: String, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(body, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(R.string.settings_full_screen_allow),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    stringResource(R.string.settings_full_screen_allow_body),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             Icon(Icons.Rounded.ChevronRight, null)
         }

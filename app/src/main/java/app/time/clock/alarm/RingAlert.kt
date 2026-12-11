@@ -48,7 +48,7 @@ object RingAlert {
     /** True for the note's buttons: they carry the same alarm or timer as a ring. */
     fun handles(action: String?): Boolean = action == ACTION_DISMISS || action == ACTION_SNOOZE
 
-    /** True when the phone lets this app open a screen over other apps for a note. */
+    /** True when the phone lets this app open a screen for a ring. */
     fun canUseFullScreen(context: Context): Boolean = runCatching {
         context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
     }.getOrDefault(false)
@@ -81,12 +81,10 @@ object RingAlert {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(open)
-        // Do not mark the note silent, as an older version did. Android 16 will not open the ring
-        // screen from a silent note, so the phone showed the small card instead. The channel is
-        // already quiet, so the note makes no sound of its own.
-        // The phone decides when to use it: the lock screen or a dark screen gets the full screen,
-        // and a phone in use gets the small card. A phone that has not allowed full screen notes
-        // shows the card in both cases.
+        // Ask for the full screen, and let the phone decide: a locked phone or a dark screen gets
+        // it, and a phone in use keeps the small card. Never mark the note silent, because Android
+        // 16 will not open the ring screen from a silent note. Its channel is quiet already, so it
+        // makes no sound of its own.
         builder.setFullScreenIntent(open, true)
         if (alarm?.snooze == true) {
             builder.addAction(0, context.getString(R.string.snooze), button(context, ring, ACTION_SNOOZE))
