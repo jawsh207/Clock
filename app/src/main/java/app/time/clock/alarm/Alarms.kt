@@ -120,11 +120,18 @@ object Alarms {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun ring(context: Context, alarm: Alarm, uri: String): PendingIntent {
-        val intent = Intent(context, RingActivity::class.java).apply {
+    private fun ring(context: Context, alarm: Alarm, address: String): PendingIntent =
+        PendingIntent.getBroadcast(context, 0, ringIntent(context, alarm, address), RING_FLAGS)
+
+    /**
+     * The intent that rings [alarm] at [address]. It goes to the receiver, which posts the fallback
+     * note and opens the ring screen, so a blocked screen still rings.
+     */
+    private fun ringIntent(context: Context, alarm: Alarm, address: String): Intent =
+        Intent(context, RingReceiver::class.java).apply {
             action = ACTION_RING
             // A different address per alarm, so one alarm never replaces another's ring.
-            data = Uri.parse(uri)
+            data = Uri.parse(address)
             putExtra(EXTRA_ID, alarm.id)
             putExtra(EXTRA_HOUR, alarm.hour)
             putExtra(EXTRA_MINUTE, alarm.minute)
@@ -134,13 +141,6 @@ object Alarms {
             putExtra(EXTRA_SNOOZE, alarm.snooze)
             alarm.sound?.let { putExtra(EXTRA_SOUND, it) }
         }
-        return PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
 }
 
 /**

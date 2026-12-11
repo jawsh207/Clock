@@ -159,14 +159,14 @@ private fun ZoneCard(
     home: ZoneId,
     use24: Boolean,
     shape: Shape,
-    onRemove: (() -> Unit)? = null,
+    onRemove: () -> Unit,
 ) {
     val city = zoneCityName(zone.id)
     val day = dayDifference(now, zone, home)
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceBright, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth()
-                .padding(start = 20.dp, end = if (onRemove != null) 4.dp else 20.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The two text columns are read as one item each. The remove button stays outside
@@ -189,13 +189,11 @@ private fun ZoneCard(
                     )
                 }
             }
-            if (onRemove != null) {
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        stringResource(R.string.delete_place, city),
-                    )
-                }
+            IconButton(onClick = onRemove) {
+                Icon(
+                    Icons.Rounded.Close,
+                    stringResource(R.string.delete_place, city),
+                )
             }
         }
     }

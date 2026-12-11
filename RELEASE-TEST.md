@@ -80,7 +80,11 @@ If notifications are turned off, the note cannot show. Only the log holds the er
 ## Timer finish
 
 - [ ] On the Timer tab, start a 1-minute timer. Lock the phone.
-- [ ] At the end, a notification appears and the phone plays the alarm sound.
+- [ ] At the end, the ring screen shows "Time's up" with the timer's name, and the phone plays the
+      alarm sound. The sound does not stop after a second: it plays in a loop.
+- [ ] Tap **Dismiss**. The sound stops. The Timer tab shows the timer as finished.
+- [ ] A notification is in the shade during the ring. If the phone did not show the ring screen,
+      this notification is where you stop the timer.
 - [ ] Tap the notification. The app opens on the Timer tab and shows that the timer has finished.
 - [ ] Open the app, go to the Alarm tab, then tap a timer's notification.
       The app moves to the Timer tab. If a screen covers the tabs, the app goes back to the tabs.
@@ -89,6 +93,24 @@ If notifications are turned off, the note cannot show. Only the log holds the er
       "Time's up". It does not stop at "00:00" while the timer still runs.
 - [ ] Watch the moment a timer ends while the app is open. The card changes to "Time's up"
       at once. The last second does not stay on the screen.
+
+## Fallback note
+
+Sometimes the phone does not let the ring screen open. A loud note must ring then.
+
+- [ ] Open the phone's Settings > Apps > Clock > Notifications. A channel named "Ringing alarms
+      and timers" is in the list.
+- [ ] Set an alarm 1 minute from now. Close the app and lock the phone. Either the ring screen
+      opens, or a note shows with **Snooze** and **Dismiss**. The phone plays the sound either way.
+- [ ] The note repeats its sound until you tap a button. It goes quiet at the **Silence after**
+      time.
+- [ ] Tap **Snooze** on the note. The phone rings again after the snooze length.
+- [ ] Tap **Dismiss** on the note. The sound stops. The alarm is off, or it moves to its next day.
+- [ ] Swipe the note away. It stays: only the buttons stop it.
+- [ ] Start a 1 minute timer, close the app and lock the phone. If the note shows, tap
+      **Dismiss**. The timer leaves the list.
+- [ ] The note plays the phone's default alarm sound, even when the alarm has its own sound.
+- [ ] Tap the note. The ring screen opens.
 
 ## Timer tab
 

@@ -1,12 +1,14 @@
 package app.time.clock.alarm
 
+import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -24,30 +26,30 @@ private const val TAG = "Timers"
 
 /**
  * The ends of the countdown timers, held by the system so they fire even when the app is closed.
- * Every timer has its own pending intent and its own notification.
+ * Every timer has its own pending intent, and rings like an alarm on the ring screen.
  */
 object Timers {
 
-    const val ACTION_DONE = "app.time.clock.action.TIMER_DONE"
+    const val ACTION_RING = "app.time.clock.action.TIMER_RING"
 
     const val EXTRA_TAB = "app.time.clock.extra.TAB"
     const val TAB_TIMER = "timer"
 
-    const val EXTRA_ID = "app.time.clock.extra.TIMER_ID"
-    const val EXTRA_LABEL = "app.time.clock.extra.TIMER_LABEL"
+    private const val EXTRA_ID = "app.time.clock.extra.TIMER_ID"
+    private const val EXTRA_LABEL = "app.time.clock.extra.TIMER_LABEL"
 
     /** Sets the end of [timer], which must be running. */
     fun schedule(context: Context, timer: Timer) {
         val endAt = timer.endAt ?: return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        val operation = done(context, timer)
+        val operation = ring(context, timer)
         runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endAt, operation) }
             .onFailure { Notifications.refused(context, R.string.timer_not_set, it) }
     }
 
     /** Removes [timer]'s pending end, and any notification it left. */
     fun cancel(context: Context, timer: Timer) {
-        context.getSystemService(AlarmManager::class.java)?.cancel(done(context, timer))
+        context.getSystemService(AlarmManager::class.java)?.cancel(ring(context, timer))
         runCatching { NotificationManagerCompat.from(context).cancel(notificationId(timer.id)) }
     }
 
@@ -70,35 +72,38 @@ object Timers {
     /** A stable notification id per timer, so one timer never replaces another's notification. */
     fun notificationId(id: Long): Int = (id % Int.MAX_VALUE).toInt()
 
-    private fun done(context: Context, timer: Timer): PendingIntent = PendingIntent.getBroadcast(
+    /** The timer in a ring intent, or in the fallback note's buttons; null for other intents. */
+    fun ringingTimer(intent: Intent): Timer? {
+        if (!intent.hasExtra(EXTRA_ID)) return null
+        if (intent.action != ACTION_RING && !RingAlert.handles(intent.action)) return null
+        return Timer(
+            id = intent.getLongExtra(EXTRA_ID, 0L),
+            label = intent.getStringExtra(EXTRA_LABEL).orEmpty(),
+            totalMillis = 0L,
+        )
+    }
+
+    /** Rings [timer] through the receiver, which posts the fallback note and opens the ring screen. */
+    private fun ring(context: Context, timer: Timer): PendingIntent = PendingIntent.getBroadcast(
         context,
-        notificationId(timer.id),
-        Intent(context, TimerReceiver::class.java)
-            .setAction(ACTION_DONE)
+        0,
+        Intent(context, RingReceiver::class.java)
+            .setAction(ACTION_RING)
             // A different address per timer, so one timer never replaces another's end.
             .setData(Uri.parse("clock://timer/${timer.id}"))
             .putExtra(EXTRA_ID, timer.id)
             .putExtra(EXTRA_LABEL, timer.label),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        RING_FLAGS,
     )
-}
-
-/** Says the timer has finished: a high-importance notification with the alarm sound. */
-class TimerReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Timers.ACTION_DONE) return
-        Notifications.timerDone(
-            context = context,
-            id = intent.getLongExtra(Timers.EXTRA_ID, 0L),
-            label = intent.getStringExtra(Timers.EXTRA_LABEL).orEmpty(),
-        )
-    }
 }
 
 /** The app's notification channels and its notifications. */
 object Notifications {
 
-    const val CHANNEL_TIMER = "timer"
+    const val CHANNEL_TIMER = "timer_done"
+
+    /** The fallback note: loud, and it opens the ring screen. */
+    const val CHANNEL_RING = "ring"
 
     /** Notes that show at once and stay silent: the app could not set an alarm or a timer. */
     private const val CHANNEL_PROBLEMS = "problems"
@@ -108,25 +113,48 @@ object Notifications {
 
     private const val LOG_TAG = "Schedule"
 
+    /** True when the app may post a notification. */
+    fun canPost(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
     /** Makes the channels. Calling it again only updates them. */
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        // The ring screen plays the alarm sound in a loop, so the note itself stays quiet.
         val channel = NotificationChannel(
             CHANNEL_TIMER,
             context.getString(R.string.channel_timer),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.channel_timer_description)
-            setSound(
-                sound,
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
-            )
+            setSound(null, null)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 700, 300, 700)
         }
         manager.createNotificationChannel(channel)
+        // The note for a ring that has no screen. Its sound is the phone's own alarm sound,
+        // because a channel keeps one sound, and the alarm's own sound may be any file.
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_RING,
+                context.getString(R.string.channel_ring),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.channel_ring_description)
+                alarmSound?.let {
+                    setSound(
+                        it,
+                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
+                    )
+                }
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 700, 800)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+        )
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_PROBLEMS,
@@ -148,11 +176,7 @@ object Notifications {
      */
     fun refused(context: Context, @StringRes title: Int, error: Throwable) {
         Log.w(LOG_TAG, context.getString(title), error)
-        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPost(context)) return
         val text = context.getString(R.string.not_set_body)
         val open = PendingIntent.getActivity(
             context,
@@ -174,11 +198,7 @@ object Notifications {
 
     /** Posts "Time's up" for [id]; the timer's [label] is shown when it has one. Tapping it opens the Timer tab. */
     fun timerDone(context: Context, id: Long, label: String) {
-        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPost(context)) return
         val open = PendingIntent.getActivity(
             context,
             0,

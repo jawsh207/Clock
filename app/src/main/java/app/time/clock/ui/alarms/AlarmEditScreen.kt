@@ -1,12 +1,12 @@
 package app.time.clock.ui.alarms
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -78,7 +78,6 @@ fun AlarmEditScreen(
     LaunchedEffect(Unit) {
         defaultSound = withContext(Dispatchers.IO) { defaultAlarmSoundName(context) }
     }
-
 
     var hour by rememberSaveable { mutableIntStateOf(nextHour) }
     var minute by rememberSaveable { mutableIntStateOf(0) }
@@ -210,7 +209,7 @@ fun AlarmEditScreen(
                         }
                     }
 
-                    Spacer(Modifier.padding(top = 16.dp))
+                    Spacer(Modifier.height(16.dp))
                     Surface(
                         shape = segmentShape(0, 1),
                         color = MaterialTheme.colorScheme.surfaceBright,
@@ -225,7 +224,7 @@ fun AlarmEditScreen(
                         )
                     }
 
-                    Spacer(Modifier.padding(top = 16.dp))
+                    Spacer(Modifier.height(16.dp))
                     Column {
                         SoundRow(
                             title = stringResource(R.string.sound),
@@ -253,10 +252,8 @@ fun AlarmEditScreen(
                     Spacer(Modifier.height(96.dp))
                 }
             }
-    
         }
     }
-
 
     if (pickTime) {
         val picker = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = use24)

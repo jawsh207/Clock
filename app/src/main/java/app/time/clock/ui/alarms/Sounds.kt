@@ -7,12 +7,6 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /** One alarm sound the phone offers. A null [uri] is the phone's default alarm sound. */
 data class AlarmSound(val title: String, val uri: String?)
@@ -35,42 +29,28 @@ fun defaultAlarmSoundName(context: Context): String? = runCatching {
 /**
  * Plays one alarm sound as a preview, so the user can hear it before choosing it.
  * Starting a new preview stops the old one; [stop] is for when the picker closes.
- * The ringtone is built off the main thread, so a tap never stalls the screen.
+ * The sound is played on the thread that asks for it, because a ringtone needs a Looper.
  */
 class SoundPreview(private val context: Context) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
-
-    @Volatile
     private var ringtone: Ringtone? = null
 
     /** Plays [uri] once. A null [uri] plays the phone's default alarm sound. */
     fun play(uri: String?) {
         stop()
-        job = scope.launch {
+        ringtone = runCatching {
             val toPlay = uri?.let(Uri::parse)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: return@launch
-            val made = runCatching {
-                RingtoneManager.getRingtone(context, toPlay)?.apply {
-                    audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
-                    isLooping = false
-                    play()
-                }
-            }.getOrNull()
-            ringtone = made
-            // The picker may have closed while the sound was being made.
-            if (!isActive) {
-                runCatching { made?.stop() }
-                if (ringtone === made) ringtone = null
+                ?: return@runCatching null
+            RingtoneManager.getRingtone(context, toPlay)?.apply {
+                audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+                isLooping = false
+                play()
             }
-        }
+        }.getOrNull()
     }
 
     fun stop() {
-        job?.cancel()
-        job = null
         runCatching { ringtone?.stop() }
         ringtone = null
     }
@@ -90,6 +70,6 @@ fun alarmSounds(context: Context): List<AlarmSound> = runCatching {
 
 /** The name of the sound at [uri], or null when the phone no longer has it. */
 fun alarmSoundName(context: Context, uri: String): String? = runCatching {
-    val parsed = android.net.Uri.parse(uri)
+    val parsed = Uri.parse(uri)
     RingtoneManager.getRingtone(context, parsed)?.getTitle(context)
 }.getOrNull()

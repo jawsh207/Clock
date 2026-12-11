@@ -200,4 +200,3 @@ class SettingsStore private constructor(private val context: Context) {
             }
     }
 }
-
