@@ -80,6 +80,7 @@
     <string name="timers">Timers</string>
     <string name="timer_name">Timer name</string>
     <string name="save_timer">Save timer</string>
+    <string name="clear_timer">Clear timer</string>
     <string name="saved_timers">Saved timers</string>
     <string name="stopwatch">Stopwatch</string>
     <string name="lap">Lap</string>

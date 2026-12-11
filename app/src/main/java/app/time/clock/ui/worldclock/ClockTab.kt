@@ -80,9 +80,7 @@ fun ClockTab(
 
     Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
         SectionHeader(stringResource(R.string.your_time))
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            HomeClockCard(now = now, zone = home, use24 = use24)
-        }
+        HomeClock(now = now, zone = home, use24 = use24)
 
         SectionHeader(stringResource(R.string.places))
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -133,34 +131,31 @@ fun ClockTab(
     }
 }
 
-/** The phone's own time, large, with the place, the time zone and the date under it. */
+/**
+ * The phone's own time, large, with the place, the time zone and the date under it.
+ * It has no card of its own: only the places below it are cards.
+ */
 @Composable
-private fun HomeClockCard(now: Long, zone: ZoneId, use24: Boolean) {
+private fun HomeClock(now: Long, zone: ZoneId, use24: Boolean) {
     val city = zoneCityName(zone.id)
-    Surface(
-        shape = segmentShape(0, 1),
-        color = MaterialTheme.colorScheme.surfaceBright,
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(timeText(now, zone, use24), style = MaterialTheme.typography.displayLarge)
-            Spacer(Modifier.height(8.dp))
-            Text(city, style = MaterialTheme.typography.titleLarge)
-            Text(
-                stringResource(R.string.zone_line, zone.id, offsetLabel(zone, now)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                dateText(now, zone),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(timeText(now, zone, use24), style = MaterialTheme.typography.displayLarge)
+        Spacer(Modifier.height(4.dp))
+        Text(city, style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.zone_line, zone.id, offsetLabel(zone, now)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            dateText(now, zone),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

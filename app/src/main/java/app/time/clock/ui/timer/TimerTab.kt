@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,11 +51,17 @@ import app.time.clock.util.TimeText
 
 private val WHEEL_ITEM = 48.dp
 
+/** The least height the setting card has, so the buttons stay put when it counts down instead. */
+private val SETTING_MIN_HEIGHT = 244.dp
+
 /**
  * The Timer tab: three wheels to pick hours, minutes and seconds and a name for the timer.
  * Start runs it; Save keeps it in "Saved timers" to start again, such as a 7 minute "Egg"
  * timer. Every running timer has its own countdown; the ends are held by the system, so the
  * timers run on after the app is closed.
+ *
+ * While a timer goes, the big card counts it down in place of the wheels, and its buttons become
+ * Pause (or Resume) and Clear timer.
  */
 @Composable
 fun TimerTab(
@@ -75,6 +82,10 @@ fun TimerTab(
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var label by rememberSaveable { mutableStateOf("") }
     val pickedMillis = ((hours * 60L + minutes) * 60L + seconds) * 1000L
+    // The timer the big card counts down: the newest one that has not finished. Starting a saved
+    // timer makes it the newest, so it counts down there too.
+    val active = timers.filter { it.remaining(now) > 0L }.maxByOrNull { it.id }
+    val others = timers.filter { it.id != active?.id }
 
     Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
         SectionHeader(stringResource(R.string.timer))
@@ -84,50 +95,77 @@ fun TimerTab(
                 color = MaterialTheme.colorScheme.surfaceBright,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Wheel(range = 24, value = hours, onChange = { hours = it })
-                        WheelLabel(":")
-                        Wheel(range = 60, value = minutes, onChange = { minutes = it })
-                        WheelLabel(":")
-                        Wheel(range = 60, value = seconds, onChange = { seconds = it })
+                if (active == null) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Wheel(range = 24, value = hours, onChange = { hours = it })
+                            WheelLabel(":")
+                            Wheel(range = 60, value = minutes, onChange = { minutes = it })
+                            WheelLabel(":")
+                            Wheel(range = 60, value = seconds, onChange = { seconds = it })
+                        }
+                        OutlinedTextField(
+                            value = label,
+                            onValueChange = { label = it },
+                            placeholder = { Text(stringResource(R.string.timer_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        )
                     }
-                    OutlinedTextField(
-                        value = label,
-                        onValueChange = { label = it },
-                        placeholder = { Text(stringResource(R.string.timer_name)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    )
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = SETTING_MIN_HEIGHT).padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            active.label.ifBlank { stringResource(R.string.timer) },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            TimeText.duration(active.remaining(now)),
+                            style = MaterialTheme.typography.displayLarge,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = {
-                        if (pickedMillis > 0L) {
+                if (active == null) {
+                    Button(
+                        onClick = {
                             onStart(label, pickedMillis)
                             label = ""
-                        }
-                    },
-                    enabled = pickedMillis > 0L,
-                    modifier = Modifier.weight(1f).height(56.dp),
-                ) { Text(stringResource(R.string.start)) }
-                OutlinedButton(
-                    onClick = {
-                        if (pickedMillis > 0L) {
+                        },
+                        enabled = pickedMillis > 0L,
+                        modifier = Modifier.weight(1f).height(56.dp),
+                    ) { Text(stringResource(R.string.start)) }
+                    OutlinedButton(
+                        onClick = {
                             onSave(label, pickedMillis)
                             label = ""
-                        }
-                    },
-                    enabled = pickedMillis > 0L,
-                    modifier = Modifier.weight(1f).height(56.dp),
-                ) { Text(stringResource(R.string.save_timer)) }
+                        },
+                        enabled = pickedMillis > 0L,
+                        modifier = Modifier.weight(1f).height(56.dp),
+                    ) { Text(stringResource(R.string.save_timer)) }
+                } else {
+                    val running = active.running
+                    Button(
+                        onClick = { if (running) onPause(active) else onResume(active) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                    ) { Text(stringResource(if (running) R.string.pause else R.string.resume)) }
+                    OutlinedButton(
+                        onClick = { onDelete(active) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                    ) { Text(stringResource(R.string.clear_timer)) }
+                }
             }
         }
 
@@ -146,15 +184,15 @@ fun TimerTab(
             }
         }
 
-        if (timers.isNotEmpty()) {
+        if (others.isNotEmpty()) {
             SectionHeader(stringResource(R.string.timers))
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                timers.forEachIndexed { index, timer ->
+                others.forEachIndexed { index, timer ->
                     if (index > 0) Spacer(Modifier.height(SEGMENT_GAP))
                     TimerCard(
                         timer = timer,
                         now = now,
-                        shape = segmentShape(index, timers.size),
+                        shape = segmentShape(index, others.size),
                         onPause = { onPause(timer) },
                         onResume = { onResume(timer) },
                         onDelete = { onDelete(timer) },

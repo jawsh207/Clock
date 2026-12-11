@@ -79,8 +79,16 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 - [ ] On the Timer tab, set 0:07:00, type "Egg" and tap **Save timer**.
 - [ ] Save a second one: 0:40:00 and "Hair dye".
 - [ ] Both show under **Saved timers**. Close the app and open it again: both are still there.
-- [ ] Tap **Start** on "Egg". It counts down under **Timers** with the name "Egg".
-- [ ] Tap **Start** on "Hair dye". Both timers count down at the same time.
+- [ ] Tap **Start** on "Egg". The big card at the top counts it down, with the name "Egg", and
+      its buttons become **Pause** and **Clear timer**.
+- [ ] Tap **Start** on "Hair dye". The big card counts down "Hair dye", and "Egg" keeps counting
+      down under **Timers**. Only one countdown shows in the big card.
+- [ ] Tap **Pause** on the big card. The countdown stops, and the buttons become **Resume** and
+      **Clear timer**.
+- [ ] Tap **Resume**. It counts on from where it stopped.
+- [ ] Tap **Clear timer**. The wheels come back, and the timer leaves the list.
+- [ ] Let the big card's timer reach 0. The wheels come back, and the timer shows "Time's up"
+      under **Timers**.
 - [ ] Lock the phone. Each timer gives its own notification, with its own name, at its own end.
 - [ ] Pause a running timer, then resume it. The time left is right.
 - [ ] Delete a saved timer. It is gone after the app restarts.
@@ -107,8 +115,8 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 
 ## Clock tab (world clock)
 
-- [ ] The **Your time** card shows the time where the phone is, the place, the time zone and the
-      offset, and the date under them.
+- [ ] **Your time** shows the time where the phone is, the place, the time zone and the offset,
+      and the date under them. It has no card around it. Only the places below are cards.
 - [ ] The places below show their own time and offset. A place on another day shows "+1 day" or
       "-1 day".
 - [ ] Tap **Add place**. The list opens. Type "tok" and pick Tokyo. The card appears in the list.
@@ -124,7 +132,7 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 
 Set the phone to dark mode. Check each screen. Text must be light and clear. No black text on a dark page.
 
-- [ ] Clock tab, with the **Your time** card and the places
+- [ ] Clock tab, with **Your time** and the places
 - [ ] Alarm list
 - [ ] Timer
 - [ ] Stopwatch
