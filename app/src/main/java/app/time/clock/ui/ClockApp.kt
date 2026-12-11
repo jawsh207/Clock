@@ -52,8 +52,10 @@ import app.time.clock.ClockViewModel
 import app.time.clock.R
 import app.time.clock.alarm.Timers
 import app.time.clock.data.Alarm
+import app.time.clock.data.Timer
+import app.time.clock.data.TimerPreset
 import app.time.clock.ui.alarms.AlarmEditScreen
-import app.time.clock.ui.alarms.AlarmSearchScreen
+import app.time.clock.ui.alarms.SearchScreen
 import app.time.clock.ui.alarms.AlarmsTab
 import app.time.clock.ui.components.BottomBar
 import app.time.clock.ui.components.SearchPill
@@ -98,22 +100,33 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val use24 = TimeText.use24Hour(context, settings.timeFormat)
+    val timers by viewModel.timers.collectAsStateWithLifecycle()
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
 
     when (val screen = stack.last()) {
         Screen.Home -> Home(
             viewModel = viewModel,
             alarms = alarms,
+            timers = timers,
+            presets = presets,
             use24 = use24,
             tab = tab,
             onTabChange = { tab = it },
             open = open,
         )
 
-        Screen.Search -> AlarmSearchScreen(
+        Screen.Search -> SearchScreen(
             alarms = alarms,
+            timers = timers,
+            presets = presets,
             use24 = use24,
             onBack = back,
-            onOpen = { open(Screen.EditAlarm(it)) },
+            onOpenAlarm = { open(Screen.EditAlarm(it)) },
+            // A timer is set and changed on its own tab, so a picked one goes there.
+            onOpenTimer = {
+                back()
+                tab = Tab.Timer
+            },
         )
 
         is Screen.EditAlarm -> AlarmEditScreen(
@@ -173,6 +186,8 @@ private fun AskForNotifications() {
 private fun Home(
     viewModel: ClockViewModel,
     alarms: List<Alarm>,
+    timers: List<Timer>,
+    presets: List<TimerPreset>,
     use24: Boolean,
     tab: Tab,
     onTabChange: (Tab) -> Unit,
@@ -193,8 +208,6 @@ private fun Home(
 
     val places by viewModel.places.collectAsStateWithLifecycle()
     val offeredZones by viewModel.offeredZones.collectAsStateWithLifecycle()
-    val timers by viewModel.timers.collectAsStateWithLifecycle()
-    val presets by viewModel.presets.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     // The clock face and the next alarm need only the minute.
     val minuteNow by viewModel.minuteNow.collectAsStateWithLifecycle()

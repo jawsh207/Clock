@@ -9,7 +9,7 @@
 
     <!-- Shared -->
     <string name="settings">Settings</string>
-    <string name="search_alarms">Search alarms</string>
+    <string name="search">Search</string>
     <string name="back">Back</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
@@ -42,8 +42,8 @@
     <string name="next_alarm_in">Next alarm in %1$s</string>
     <string name="no_alarms">No alarms</string>
     <string name="no_alarms_body">Add an alarm to wake up on time.</string>
-    <string name="no_results">No alarms found</string>
-    <string name="no_results_body">Try another time, day or label.</string>
+    <string name="no_results">Nothing found</string>
+    <string name="no_results_body">Try another time, day or name.</string>
     <string name="once">Once</string>
     <string name="every_day">Every day</string>
     <string name="weekdays">Weekdays</string>

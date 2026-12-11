@@ -36,7 +36,7 @@ fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier, trailing: (@C
             Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
             Text(
-                stringResource(R.string.search_alarms),
+                stringResource(R.string.search),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

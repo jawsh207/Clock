@@ -36,36 +36,58 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.time.clock.R
 import app.time.clock.data.Alarm
+import app.time.clock.data.Timer
+import app.time.clock.data.TimerPreset
 import app.time.clock.ui.components.EmptyState
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.ui.theme.searchBar
 import app.time.clock.util.TimeText
 
-/** Finds alarms by label, time or day. Opens the alarm that is picked. */
+/** One result: an alarm, or a timer that is set or saved. */
+private sealed interface Found {
+    data class OfAlarm(val alarm: Alarm) : Found
+    data class OfTimer(val label: String, val totalMillis: Long) : Found
+}
+
+/**
+ * Finds alarms by label, time or day, and timers by name or length. A picked alarm opens on its
+ * edit screen; a picked timer, or a timer that is picked by its saved length, opens the Timer tab.
+ */
 @Composable
-fun AlarmSearchScreen(
+fun SearchScreen(
     alarms: List<Alarm>,
+    timers: List<Timer>,
+    presets: List<TimerPreset>,
     use24: Boolean,
     onBack: () -> Unit,
-    onOpen: (Long) -> Unit,
+    onOpenAlarm: (Long) -> Unit,
+    onOpenTimer: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    val results = remember(alarms, query, use24) {
+    val results = remember(alarms, timers, presets, query, use24) {
         val text = query.trim()
-        if (text.isEmpty()) emptyList() else alarms.filter { alarm ->
-            alarm.label.contains(text, ignoreCase = true) ||
-                TimeText.clock(alarm.hour, alarm.minute, use24).contains(text, ignoreCase = true) ||
-                TimeText.clock(alarm.hour, alarm.minute, !use24).contains(text, ignoreCase = true) ||
-                daysLabelText(alarm.days).contains(text, ignoreCase = true)
+        if (text.isEmpty()) emptyList() else {
+            val foundAlarms = alarms.filter { alarm ->
+                alarm.label.contains(text, ignoreCase = true) ||
+                    TimeText.clock(alarm.hour, alarm.minute, use24).contains(text, ignoreCase = true) ||
+                    TimeText.clock(alarm.hour, alarm.minute, !use24).contains(text, ignoreCase = true) ||
+                    daysLabelText(alarm.days).contains(text, ignoreCase = true)
+            }.map { Found.OfAlarm(it) }
+            val foundTimers = (timers.map { it.label to it.totalMillis } +
+                presets.map { it.label to it.totalMillis })
+                .filter { (label, length) -> matches(label, length, text) }
+                .map { (label, length) -> Found.OfTimer(label, length) }
+            foundAlarms + foundTimers
         }
     }
 
@@ -87,7 +109,7 @@ fun AlarmSearchScreen(
                     TextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.search_alarms)) },
+                        placeholder = { Text(stringResource(R.string.search)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         colors = TextFieldDefaults.colors(
@@ -116,26 +138,18 @@ fun AlarmSearchScreen(
                 else -> Column(
                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 ) {
-                    results.forEachIndexed { index, alarm ->
-                        val shape = segmentShape(index, results.size)
-                        Surface(
-                            onClick = { onOpen(alarm.id) },
-                            shape = shape,
-                            color = MaterialTheme.colorScheme.surfaceBright,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                                Text(
-                                    TimeText.clock(alarm.hour, alarm.minute, use24),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                )
-                                Text(
-                                    alarmSubtitle(alarm),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                    results.forEachIndexed { index, found ->
+                        ResultRow(
+                            found = found,
+                            use24 = use24,
+                            shape = segmentShape(index, results.size),
+                            onClick = {
+                                when (found) {
+                                    is Found.OfAlarm -> onOpenAlarm(found.alarm.id)
+                                    is Found.OfTimer -> onOpenTimer()
+                                }
+                            },
+                        )
                         Spacer(Modifier.height(SEGMENT_GAP))
                     }
                 }
@@ -143,6 +157,55 @@ fun AlarmSearchScreen(
         }
     }
 }
+
+/** One result as a card: an alarm shows its time large, a timer shows its name and length. */
+@Composable
+private fun ResultRow(
+    found: Found,
+    use24: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+            when (found) {
+                is Found.OfAlarm -> {
+                    Text(
+                        TimeText.clock(found.alarm.hour, found.alarm.minute, use24),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(
+                        alarmSubtitle(found.alarm),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                is Found.OfTimer -> {
+                    Text(
+                        found.label.ifBlank { stringResource(R.string.timer) },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        TimeText.duration(found.totalMillis),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** True when a timer's name or its length matches the text. */
+private fun matches(label: String, totalMillis: Long, text: String): Boolean =
+    label.contains(text, ignoreCase = true) ||
+        TimeText.duration(totalMillis).contains(text, ignoreCase = true)
 
 /** Matching text for the days, without Compose resources (search runs outside composition). */
 private fun daysLabelText(days: Set<Int>): String {
