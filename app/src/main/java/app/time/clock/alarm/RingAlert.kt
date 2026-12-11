@@ -151,11 +151,8 @@ object RingAlert {
         cancel(context)
         when {
             timer != null -> {
-                runCatching {
-                    TimerStore.get(context).upsert(
-                        timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L),
-                    )
-                }
+                // The ring carries the timer's id and name only, so the saved one is marked done.
+                runCatching { TimerStore.get(context).finish(timer.id) }
                     .onFailure { Log.w(TAG, "Could not mark the timer done", it) }
                 Timers.cancel(context, timer)
             }

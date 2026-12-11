@@ -123,7 +123,7 @@
 
     <!-- Full screen permission -->
     <string name="full_screen_needed_title">Permission required</string>
-    <string name="full_screen_needed_body">Android shows a ringing alarm over the lock screen only if you allow full screen notifications for this app. Without it, the alarm shows a small card, also when the phone is locked. Tap Grant permission, then turn on Full screen notifications.</string>
+    <string name="full_screen_needed_body">Android shows a ringing alarm over the lock screen only if you allow full screen notifications for this app. Without it, the alarm shows a small card, also when the phone is locked. Tap Grant permission and turn the switch on.</string>
     <string name="full_screen_grant">Grant permission</string>
     <string name="full_screen_later">Not now</string>
     <string name="format_system">System</string>

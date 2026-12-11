@@ -198,6 +198,23 @@ class TimerStore private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * Marks [id] as done, so its card says "Time's up". The name and the length stay, so the
+     * timer is still the one the user set.
+     */
+    suspend fun finish(id: Long) {
+        context.clockData.edit { preferences ->
+            val list = decodeTimers(preferences[key]).map { timer ->
+                if (timer.id == id) {
+                    timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L)
+                } else {
+                    timer
+                }
+            }
+            preferences[key] = encodeTimers(list)
+        }
+    }
+
     /** Saves a timer to start again later. The same name and length replaces the old one. */
     suspend fun upsertPreset(preset: TimerPreset) {
         context.clockData.edit { preferences ->

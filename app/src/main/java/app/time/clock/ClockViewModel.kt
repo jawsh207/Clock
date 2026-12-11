@@ -260,17 +260,21 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private fun stopwatchElapsed(): Long =
         stopwatchBase + if (_stopwatch.value.running) SystemClock.elapsedRealtime() - stopwatchStartedAt else 0L
 
-    /** Ids of the timers that have reached 0 and are being written down as done. */
-    private val finishing = mutableSetOf<Long>()
+    /**
+     * Ids of the timers that are already written down as done. A timer id is never used again, so
+     * each one is written once, even while the app is in the background and the list stands still.
+     */
+    private val finished = mutableSetOf<Long>()
 
     /** A timer that has reached 0 becomes a done timer: it keeps its place until it is dismissed. */
     private fun markTimerDone(timer: Timer) {
-        if (!finishing.add(timer.id)) return
+        if (!finished.add(timer.id)) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                timerStore.upsert(timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L))
-            }
-            finishing.remove(timer.id)
+            val saved = runCatching {
+                withContext(Dispatchers.IO) { timerStore.finish(timer.id) }
+            }.isSuccess
+            // A write that failed is tried again on the next tick.
+            if (!saved) finished.remove(timer.id)
         }
     }
 
