@@ -43,9 +43,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Rings an alarm, over the lock screen and with the screen on. -->
+        <!-- Rings an alarm, over the lock screen and with the screen on. It also runs before the
+             first unlock, because alarms and timers ring then too. -->
         <activity
             android:name=".alarm.RingActivity"
+            android:directBootAware="true"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
@@ -56,19 +58,23 @@
         <!-- The system's ring: hands the alarm or timer to RingService. -->
         <receiver
             android:name=".alarm.RingReceiver"
+            android:directBootAware="true"
             android:exported="false" />
 
         <!-- Plays the ring sound and keeps the note up until the ring ends. -->
         <service
             android:name=".alarm.RingService"
+            android:directBootAware="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Puts alarms back after a reboot or a clock change. -->
+        <!-- Puts alarms back after a reboot or a clock change, also before the first unlock. -->
         <receiver
             android:name=".alarm.BootReceiver"
+            android:directBootAware="true"
             android:exported="false">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />

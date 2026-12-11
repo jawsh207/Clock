@@ -69,6 +69,8 @@
     <string name="snooze_body">Show the snooze button</string>
     <string name="snooze_minutes">Snooze %1$d min</string>
     <string name="dismiss">Dismiss</string>
+    <string name="missed">Missed</string>
+    <string name="missed_alarm">Missed alarm</string>
     <string name="delete_alarm_title">Delete alarm?</string>
     <string name="delete_alarm_body">This alarm will be removed. You can add it again later.</string>
     <string-array name="days_short">
@@ -104,6 +106,7 @@
     <string name="channel_ring">Ringing alarms and timers</string>
     <string name="channel_ring_description">Shows a ringing alarm or timer. The app makes the sound.</string>
     <string name="ring_alert_body">Ringing. Tap to open the ring screen, or use the buttons below.</string>
+    <string name="ring_silenced_body">The alarm went quiet after %1$d min. Tap Dismiss to clear it.</string>
     <string name="alarm_not_set">Alarm not set</string>
     <string name="timer_not_set">Timer not set</string>
     <string name="not_set_body">The phone did not accept it, so it will not ring. Open the app and set it again.</string>
@@ -117,6 +120,8 @@
     <string name="settings_full_screen_body">Open a ringing alarm or timer over other apps and the lock screen.</string>
     <string name="settings_full_screen_allow">Allow full screen notifications</string>
     <string name="settings_full_screen_allow_body">The phone does not let this app open a screen for a ring yet. Tap to allow it.</string>
+    <string name="settings_crescendo">Gradual alarm volume</string>
+    <string name="settings_crescendo_body">Start the ring quiet and grow it to full volume over 30 seconds.</string>
     <string name="never">Never</string>
     <string name="format_system">System</string>
     <string name="format_12">12-hour</string>

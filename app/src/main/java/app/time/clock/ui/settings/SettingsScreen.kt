@@ -59,8 +59,8 @@ private data class Option(val value: Int, val text: String)
 private fun minutesText(value: Int): String = pluralStringResource(R.plurals.minutes_count, value, value)
 
 /**
- * Settings: how long a snooze lasts, when a ringing alarm goes quiet, how times are written, and
- * whether a ring may take over the whole screen.
+ * Settings: how long a snooze lasts, when a ringing alarm goes quiet, how times are written,
+ * whether a ring may take over the whole screen, and whether its sound grows.
  */
 @Composable
 fun SettingsScreen(
@@ -69,6 +69,7 @@ fun SettingsScreen(
     onSilenceAfterMinutes: (Int) -> Unit,
     onTimeFormat: (TimeFormat) -> Unit,
     onFullScreenAlerts: (Boolean) -> Unit,
+    onCrescendo: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     val snoozeOptions = listOf(
@@ -128,7 +129,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_snooze),
                         selected = settings.snoozeMinutes,
                         options = snoozeOptions,
-                        shape = segmentShape(0, 4),
+                        shape = segmentShape(0, 5),
                         onSelect = onSnoozeMinutes,
                     )
                     Spacer(Modifier.height(SEGMENT_GAP))
@@ -136,7 +137,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_silence),
                         selected = settings.silenceAfterMinutes,
                         options = silenceOptions,
-                        shape = segmentShape(1, 4),
+                        shape = segmentShape(1, 5),
                         onSelect = onSilenceAfterMinutes,
                     )
                     Spacer(Modifier.height(SEGMENT_GAP))
@@ -144,7 +145,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_time_format),
                         selected = settings.timeFormat.ordinal,
                         options = formatOptions,
-                        shape = segmentShape(2, 4),
+                        shape = segmentShape(2, 5),
                         onSelect = { value ->
                             TimeFormat.entries.getOrNull(value)?.let(onTimeFormat)
                         },
@@ -155,13 +156,22 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_full_screen),
                         subtitle = stringResource(R.string.settings_full_screen_body),
                         checked = settings.fullScreenAlerts,
-                        shape = segmentShape(3, 4),
+                        shape = segmentShape(3, 5),
                         onCheckedChange = onFullScreenAlerts,
                     )
                     if (settings.fullScreenAlerts && !canUseFullScreen) {
                         Spacer(Modifier.height(8.dp))
                         AllowRow(onClick = { openFullScreenSetting(context) })
                     }
+                    Spacer(Modifier.height(SEGMENT_GAP))
+                    // A ring that starts quiet is easier to wake to than one that starts loud.
+                    ToggleRow(
+                        title = stringResource(R.string.settings_crescendo),
+                        subtitle = stringResource(R.string.settings_crescendo_body),
+                        checked = settings.crescendo,
+                        shape = segmentShape(4, 5),
+                        onCheckedChange = onCrescendo,
+                    )
                 }
 
                 Spacer(Modifier.height(96.dp))

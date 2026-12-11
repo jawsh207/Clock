@@ -7,9 +7,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.AlarmClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.time.clock.MainActivity
 import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
@@ -22,8 +24,12 @@ import kotlinx.coroutines.runBlocking
 
 private const val TAG = "Ring"
 
-/** The note's id. Timer ids are 0 or more, and -1 is a refused alarm or timer. */
+/**
+ * The note's ids. Timer ids are 0 or more, -1 is a refused alarm or timer, -2 is a ring, and
+ * -3 is a ring that went quiet before it was dismissed.
+ */
 internal const val ALERT_ID = -2
+private const val MISSED_ID = -3
 
 /** A new ring replaces an old pending intent with the same address. */
 internal val RING_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -82,15 +88,54 @@ object RingAlert {
         return builder.build()
     }
 
-    /** Removes the note, without its own sound to stop. */
+    /**
+     * Posts the note of a ring that went quiet before it was dismissed. The ring is over, so the
+     * service ends and this note stays: it says the alarm was missed, and offers only Dismiss.
+     */
+    fun showSilenced(context: Context, ring: Intent, minutes: Int) {
+        if (!Notifications.canPost(context)) return
+        val note = silenced(context, ring, minutes) ?: return
+        runCatching { NotificationManagerCompat.from(context).notify(MISSED_ID, note) }
+    }
+
+    /** The note of a ring that has gone quiet: no sound and no full screen, as the ring is over. */
+    private fun silenced(context: Context, ring: Intent, minutes: Int): Notification? {
+        val alarm = Alarms.fromIntent(ring) ?: return null
+        val title = alarm.label.ifBlank { context.getString(R.string.missed_alarm) }
+        val body = context.getString(R.string.ring_silenced_body, minutes)
+        // The ring is over, so a tap opens the alarm list, where the missed alarm is named.
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).setAction(AlarmClock.ACTION_SHOW_ALARMS),
+            RING_FLAGS,
+        )
+        return NotificationCompat.Builder(context, Notifications.CHANNEL_RING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(true)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, context.getString(R.string.dismiss), button(context, ring, ACTION_DISMISS))
+            .build()
+    }
+
+    /** Removes the ring note, without its own sound to stop. A missed note stays. */
     fun remove(context: Context) {
         runCatching { NotificationManagerCompat.from(context).cancel(ALERT_ID) }
     }
 
-    /** Stops the sound and removes the note. */
+    /** Stops the sound and removes the ring note and any missed-alarm note. */
     fun cancel(context: Context) {
         RingService.stop(context)
-        remove(context)
+        runCatching { NotificationManagerCompat.from(context).cancel(ALERT_ID) }
+        runCatching { NotificationManagerCompat.from(context).cancel(MISSED_ID) }
     }
 
     /** Stops the ring in [ring] for good: an alarm moves to its next day, a timer is done. */
@@ -112,9 +157,14 @@ object RingAlert {
                 val saved = store.get(alarm.id)
                 when {
                     saved == null -> Unit
-                    saved.repeats -> Alarms.schedule(context, saved)
+                    saved.repeats -> {
+                        // The user has seen the ring, so it is no longer missed.
+                        if (saved.missed) store.upsert(saved.copy(missed = false))
+                        Alarms.schedule(context, saved)
+                    }
+
                     else -> {
-                        store.upsert(saved.copy(enabled = false))
+                        store.upsert(saved.copy(enabled = false, missed = false))
                         Alarms.cancel(context, saved)
                     }
                 }
@@ -125,9 +175,13 @@ object RingAlert {
     /** Rings [alarm] again after [minutes]. The alarm's own next time is left alone. */
     suspend fun snooze(context: Context, alarm: Alarm, minutes: Int) {
         cancel(context)
-        Alarms.snooze(context, alarm, minutes)
-        val saved = AlarmStore.get(context).get(alarm.id)
+        val store = AlarmStore.get(context)
+        val saved = store.get(alarm.id)
+        // The user acted on the ring, so it is no longer missed.
+        if (saved != null && saved.missed) store.upsert(saved.copy(missed = false))
         if (saved != null && saved.repeats) Alarms.schedule(context, saved)
+        // The snooze is set last, so the phone names the sooner time in the status bar.
+        Alarms.snooze(context, alarm, minutes)
     }
 
     /** The note's buttons: the same ring, with another action and an address of its own. */
@@ -146,6 +200,9 @@ class RingReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
+            // The name of the next alarm in the status bar. It must never ring.
+            Alarms.ACTION_NEXT -> Unit
+
             Alarms.ACTION_RING, Timers.ACTION_RING -> work(context) { app -> ring(app, intent) }
 
             RingAlert.ACTION_DISMISS -> work(context) { app ->

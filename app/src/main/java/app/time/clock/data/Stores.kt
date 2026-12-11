@@ -2,19 +2,64 @@ package app.time.clock.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-private val Context.clockData: DataStore<Preferences> by preferencesDataStore(name = "clock")
+private const val STORE = "clock"
+
+/**
+ * The app's saved data. It lives on the phone's storage that can be read before the first unlock,
+ * so an alarm or a timer still rings after a reboot. What the older version saved is moved here
+ * once, so nothing is lost.
+ */
+private object ClockData {
+
+    @Volatile
+    private var store: DataStore<Preferences>? = null
+
+    fun get(context: Context): DataStore<Preferences> = store ?: synchronized(this) {
+        store ?: create(context).also { store = it }
+    }
+
+    private fun create(context: Context): DataStore<Preferences> {
+        val app = context.applicationContext
+        val device = app.createDeviceProtectedStorageContext()
+        moveToDeviceStorage(app, device)
+        return PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            produceFile = { dataFile(device) },
+        )
+    }
+
+    /** Copies what the older version saved, so no alarm and no timer is lost by the move. */
+    private fun moveToDeviceStorage(app: Context, device: Context) {
+        val target = dataFile(device)
+        val source = dataFile(app)
+        if (target.exists() || !source.exists()) return
+        runCatching {
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = false)
+        }
+    }
+
+    private fun dataFile(context: Context): File =
+        File(File(context.filesDir, "datastore"), "$STORE.preferences_pb")
+}
+
+/** The app's preferences, on the storage the phone can read before the first unlock. */
+private val Context.clockData: DataStore<Preferences> get() = ClockData.get(this)
 
 /** The alarms, as one JSON list in the app's preferences. */
 class AlarmStore private constructor(private val context: Context) {
@@ -160,6 +205,8 @@ data class Settings(
     val timeFormat: TimeFormat = TimeFormat.System,
     /** True when a ring may take over the whole screen, over other apps and the lock screen. */
     val fullScreenAlerts: Boolean = true,
+    /** True when a ring starts quiet and grows to full volume over half a minute. */
+    val crescendo: Boolean = true,
 )
 
 enum class TimeFormat { System, H12, H24 }
@@ -170,6 +217,7 @@ class SettingsStore private constructor(private val context: Context) {
     private val silenceKey = intPreferencesKey("silence_after_minutes")
     private val formatKey = stringPreferencesKey("time_format")
     private val fullScreenKey = booleanPreferencesKey("full_screen_alerts")
+    private val crescendoKey = booleanPreferencesKey("crescendo")
 
     val settings: Flow<Settings> = context.clockData.data
         .map { preferences ->
@@ -179,6 +227,7 @@ class SettingsStore private constructor(private val context: Context) {
                 timeFormat = preferences[formatKey]?.let { name -> TimeFormat.entries.firstOrNull { it.name == name } }
                     ?: TimeFormat.System,
                 fullScreenAlerts = preferences[fullScreenKey] ?: true,
+                crescendo = preferences[crescendoKey] ?: true,
             )
         }
         .flowOn(Dispatchers.IO)
@@ -197,6 +246,10 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setFullScreenAlerts(on: Boolean) {
         context.clockData.edit { it[fullScreenKey] = on }
+    }
+
+    suspend fun setCrescendo(on: Boolean) {
+        context.clockData.edit { it[crescendoKey] = on }
     }
 
     companion object {

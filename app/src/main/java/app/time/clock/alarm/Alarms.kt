@@ -13,7 +13,10 @@ import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
 import java.util.Calendar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 private const val TAG = "Alarms"
@@ -25,6 +28,9 @@ private const val TAG = "Alarms"
 object Alarms {
 
     const val ACTION_RING = "app.time.clock.action.RING"
+
+    /** Names the next alarm in the status bar. It carries nothing else, and rings nothing. */
+    const val ACTION_NEXT = "app.time.clock.action.NEXT_ALARM"
     const val EXTRA_ID = "app.time.clock.extra.ID"
     const val EXTRA_HOUR = "app.time.clock.extra.HOUR"
     const val EXTRA_MINUTE = "app.time.clock.extra.MINUTE"
@@ -64,7 +70,7 @@ object Alarms {
             cancel(context, alarm)
             return
         }
-        put(context, alarm, at)
+        set(context, alarm, at, "clock://alarm/${alarm.id}")
     }
 
     /**
@@ -75,23 +81,38 @@ object Alarms {
         if (!alarm.repeats) return
         // A minute ahead, so the ring that just fired is never set again.
         val at = nextTrigger(alarm.copy(enabled = true), System.currentTimeMillis() + 60_000L) ?: return
-        put(context, alarm, at)
+        set(context, alarm, at, "clock://alarm/${alarm.id}")
     }
 
-    /** Sets [alarm] to ring at [at] in the system alarm clock. */
-    private fun put(context: Context, alarm: Alarm, at: Long) {
+    /**
+     * Sets [alarm] to ring at [at], and shows [at] as the next alarm in the status bar. The ring
+     * is an exact alarm of its own, as in the system's clock app: the still intent that names the
+     * next alarm reaches no service, so an alarm can never ring twice.
+     */
+    private fun set(context: Context, alarm: Alarm, at: Long, address: String) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
-        val operation = ring(context, alarm, "clock://alarm/${alarm.id}")
-        runCatching { manager.setAlarmClock(info, operation) }
-            .onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
+        runCatching {
+            manager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                at,
+                ring(context, alarm, address),
+            )
+        }.onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
+        // The phone only loses the picture in the status bar if it refuses this one.
+        runCatching {
+            manager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(at, showAlarm(context)),
+                still(context, address),
+            )
+        }.onFailure { Log.w(TAG, "Could not show the next alarm", it) }
     }
 
-    /** Removes [alarm]'s pending ring, and any snooze of it. */
+    /** Removes [alarm]'s pending ring, its next-alarm name, and any snooze of it. */
     fun cancel(context: Context, alarm: Alarm) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         listOf("clock://alarm/${alarm.id}", "clock://snooze/${alarm.id}").forEach { address ->
             manager.cancel(ring(context, alarm, address))
+            manager.cancel(still(context, address))
             // An alarm set by an older version still holds a receiver intent. Clear that too.
             manager.cancel(legacyRing(context, address))
         }
@@ -99,12 +120,25 @@ object Alarms {
 
     /** Rings [alarm] again in [minutes], without touching its own next time. */
     fun snooze(context: Context, alarm: Alarm, minutes: Int) {
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        val at = System.currentTimeMillis() + minutes * 60_000L
-        val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
-        val operation = ring(context, alarm, "clock://snooze/${alarm.id}")
-        runCatching { manager.setAlarmClock(info, operation) }
-            .onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
+        set(context, alarm, System.currentTimeMillis() + minutes * 60_000L, "clock://snooze/${alarm.id}")
+    }
+
+    /**
+     * Notes that [alarm] rang and was never dismissed, so the alarm list says it was missed. An
+     * alarm that rings once has rung for the last time, so it is turned off as well: its switch
+     * must not say it will ring again. The save runs off the main thread, and a failure only
+     * leaves the list as it was.
+     */
+    fun noteMissed(context: Context, alarm: Alarm) {
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val store = AlarmStore.get(app)
+                val saved = store.get(alarm.id) ?: return@runCatching
+                val once = !saved.repeats && saved.enabled
+                if (!saved.missed || once) store.upsert(saved.copy(enabled = !once, missed = true))
+            }.onFailure { Log.w(TAG, "Could not note the missed alarm", it) }
+        }
     }
 
     /** Puts every alarm back in the system alarm clock. Used after a reboot or a clock change. */
@@ -141,6 +175,17 @@ object Alarms {
 
     private fun ring(context: Context, alarm: Alarm, address: String): PendingIntent =
         PendingIntent.getForegroundService(context, 0, ringIntent(context, alarm, address), RING_FLAGS)
+
+    /**
+     * The still intent that names the next alarm in the status bar. It reaches RingReceiver,
+     * which ignores it: the ring is set apart, so this one never starts a service.
+     */
+    private fun still(context: Context, address: String): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, RingReceiver::class.java).setAction(ACTION_NEXT).setData(Uri.parse(address)),
+        RING_FLAGS,
+    )
 
     /**
      * The intent that rings [alarm] at [address]. It goes to RingService itself, as the system's
@@ -181,9 +226,8 @@ object Alarms {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        if (action != Intent.ACTION_BOOT_COMPLETED &&
-            action != Intent.ACTION_TIME_CHANGED && action != Intent.ACTION_TIMEZONE_CHANGED
-        ) {
+        val boot = action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_LOCKED_BOOT_COMPLETED
+        if (!boot && action != Intent.ACTION_TIME_CHANGED && action != Intent.ACTION_TIMEZONE_CHANGED) {
             return
         }
         val pending = goAsync()
@@ -191,7 +235,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 runBlocking {
                     Alarms.rescheduleAll(context)
-                    Timers.rescheduleAll(context, afterReboot = action == Intent.ACTION_BOOT_COMPLETED)
+                    Timers.rescheduleAll(context, afterReboot = boot)
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not put the alarms and timers back", error)

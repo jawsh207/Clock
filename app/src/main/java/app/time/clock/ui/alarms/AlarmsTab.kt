@@ -124,6 +124,14 @@ private fun AlarmRow(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // An alarm that rang and was never dismissed says so, until the user acts on it.
+                if (alarm.missed) {
+                    Text(
+                        stringResource(R.string.missed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
             Switch(checked = alarm.enabled, onCheckedChange = onToggle)
         }

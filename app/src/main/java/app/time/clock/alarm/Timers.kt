@@ -106,8 +106,12 @@ object Timers {
 
     /** The timer in a ring intent, or in the fallback note's buttons; null for other intents. */
     fun ringingTimer(intent: Intent): Timer? {
+        // The timer's id is its own extra, so an alarm's ring never looks like a timer's.
         if (!intent.hasExtra(EXTRA_ID)) return null
-        if (intent.action != ACTION_RING && !RingAlert.handles(intent.action)) return null
+        val ring = intent.action == RingService.ACTION_RING ||
+            intent.action == ACTION_RING ||
+            RingAlert.handles(intent.action)
+        if (!ring) return null
         return Timer(
             id = intent.getLongExtra(EXTRA_ID, 0L),
             label = intent.getStringExtra(EXTRA_LABEL).orEmpty(),

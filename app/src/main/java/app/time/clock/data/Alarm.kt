@@ -18,6 +18,8 @@ data class Alarm(
     val snooze: Boolean = true,
     /** The alarm sound, as a content address. Null uses the phone's default alarm sound. */
     val sound: String? = null,
+    /** True when the alarm rang and was not dismissed: the list says it was missed. */
+    val missed: Boolean = false,
 ) {
     /** True when the alarm rings on set days of the week. */
     val repeats: Boolean get() = days.isNotEmpty()
@@ -33,6 +35,7 @@ fun Alarm.toJson(): JSONObject = JSONObject().apply {
     put("vibrate", vibrate)
     put("snooze", snooze)
     sound?.let { put("sound", it) }
+    put("missed", missed)
 }
 
 fun alarmFromJson(json: JSONObject): Alarm = Alarm(
@@ -47,6 +50,7 @@ fun alarmFromJson(json: JSONObject): Alarm = Alarm(
     vibrate = json.optBoolean("vibrate", true),
     snooze = json.optBoolean("snooze", true),
     sound = json.optString("sound").takeIf { it.isNotBlank() },
+    missed = json.optBoolean("missed", false),
 )
 
 fun encodeAlarms(alarms: List<Alarm>): String {

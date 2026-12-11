@@ -1,18 +1,21 @@
 package app.time.clock.alarm
 
-import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -25,6 +28,15 @@ import kotlinx.coroutines.withTimeout
 
 private const val TAG = "Ring"
 
+/** With crescendo on, the sound grows from quiet to full over this time. */
+private const val CRESCENDO_MS = 30_000L
+
+/** How often the growing sound is turned up. */
+private const val CRESCENDO_STEP_MS = 500L
+
+/** The quietest that a growing sound starts. */
+private const val CRESCENDO_START = 0.06f
+
 /**
  * Rings an alarm or a finished timer: it plays the sound, buzzes, and keeps the note up until the
  * ring ends. The sound comes from here and not from the note, because Android stops a note's own
@@ -35,10 +47,53 @@ class RingService : Service() {
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var focus: AudioFocusRequest? = null
+
+    /** The ring that is on now, so its end can mark the alarm and change the note. */
+    private var current: Intent? = null
+
+    /** The saved "Silence after" time of the ring that is on now. */
+    private var silenceMinutes = 0
+
+    /** When the growing sound started, on the phone's own clock. */
+    private var crescendoStarted = 0L
+
     private val main = Handler(Looper.getMainLooper())
 
-    /** Stops the sound at the end of the "Silence after" time. The note stays. */
-    private val silence = Runnable { stopSound() }
+    /** The sound plays here, off the main thread, as in the system's clock app. */
+    private lateinit var player: HandlerThread
+    private lateinit var sound: Handler
+
+    /** Each start and each stop takes a number, so a late start never plays after a stop. */
+    @Volatile
+    private var generation = 0
+
+    private val audio: AudioManager? get() = getSystemService(AudioManager::class.java)
+
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    /** Turns the growing sound up by one step. It runs on the sound thread. */
+    private val grow = object : Runnable {
+        override fun run() {
+            val playing = ringtone ?: return
+            val played = SystemClock.elapsedRealtime() - crescendoStarted
+            val level = CRESCENDO_START + (1f - CRESCENDO_START) * (played.toFloat() / CRESCENDO_MS)
+            runCatching { playing.volume = level.coerceIn(CRESCENDO_START, 1f) }
+            if (played < CRESCENDO_MS) sound.postDelayed(this, CRESCENDO_STEP_MS)
+        }
+    }
+
+    /** Stops the sound at the end of the "Silence after" time, and leaves the ring as missed. */
+    private val silence = Runnable { afterSilence() }
+
+    override fun onCreate() {
+        super.onCreate()
+        player = HandlerThread("ringtone-player").apply { start() }
+        sound = Handler(player.looper)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,7 +105,7 @@ class RingService : Service() {
                 // A repeating alarm goes back for its next day at once, so nothing later can lose it.
                 Alarms.fromIntent(request)?.let { Alarms.keepNext(this, it) }
                 val saved = settings()
-                begin(request, saved.silenceAfterMinutes, saved.fullScreenAlerts)
+                begin(request, saved.silenceAfterMinutes, saved.fullScreenAlerts, saved.crescendo)
             }
 
             // An alarm or timer set by an older version rings through the receiver.
@@ -63,9 +118,14 @@ class RingService : Service() {
                         ring,
                         request.getIntExtra(EXTRA_SILENCE, 0),
                         request.getBooleanExtra(EXTRA_FULL_SCREEN, true),
+                        request.getBooleanExtra(EXTRA_CRESCENDO, true),
                     )
                 }
             }
+
+            // A service that is started without a ring is stopped at once, so it never waits
+            // for a note that will not come.
+            else -> end()
         }
         return START_NOT_STICKY
     }
@@ -76,16 +136,19 @@ class RingService : Service() {
     }.getOrDefault(Settings())
 
     /** Starts one ring, and takes over from an older one. */
-    private fun begin(ring: Intent, silenceMinutes: Int, fullScreen: Boolean) {
+    private fun begin(ring: Intent, silenceMinutes: Int, fullScreen: Boolean, crescendoOn: Boolean) {
         if (Alarms.fromIntent(ring) == null && Timers.ringingTimer(ring) == null) return end()
         // The app may have been closed since the alarm was set, so its channels are made here.
         Notifications.createChannels(this)
         val note = RingAlert.build(this, ring, fullScreen) ?: return end()
         stopSound()
+        current = ring
+        this.silenceMinutes = silenceMinutes
         // The note must be up within a few seconds of the start, so it goes first.
         startForeground(ALERT_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         holdAwake()
-        startSound(ring)
+        takeFocus()
+        startSound(ring, crescendoOn)
         if (fullScreen) openScreen(ring)
         if (silenceMinutes > 0) main.postDelayed(silence, silenceMinutes * 60_000L)
     }
@@ -99,30 +162,74 @@ class RingService : Service() {
             .onFailure { Log.w(TAG, "Could not open the ring screen", it) }
     }
 
-    /** The alarm's own sound, playing in a loop, else the phone's default alarm sound. */
-    private fun startSound(ring: Intent) {
-        val sound = runCatching {
-            val chosen = Alarms.fromIntent(ring)?.sound?.takeIf(String::isNotBlank)?.let(Uri::parse)
-            val default = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            val playing = chosen?.let { RingtoneManager.getRingtone(this, it) }
-                ?: RingtoneManager.getRingtone(this, default)
-            playing?.apply {
-                audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
-                isLooping = true
-                volume = 1f
-                play()
-            }
-        }.onFailure { Log.w(TAG, "Could not play the sound", it) }.getOrNull()
-        ringtone = sound
+    /**
+     * Plays the alarm's own sound in a loop, else the phone's default alarm sound. A phone whose
+     * alarm volume is 0 stays quiet, as in the system's clock app: the buzz and the screen still
+     * say the alarm. With crescendo on, the sound starts quiet and grows.
+     */
+    private fun startSound(ring: Intent, crescendoOn: Boolean) {
+        val alarm = Alarms.fromIntent(ring)
         // An alarm says whether it buzzes; a timer always does.
-        if (sound == null || Alarms.fromIntent(ring)?.vibrate != false) vibrate()
+        if (alarm?.vibrate != false) vibrate()
+        val level = audio?.getStreamVolume(AudioManager.STREAM_ALARM) ?: 0
+        if (level <= 0) return
+        val chosen = alarm?.sound?.takeIf(String::isNotBlank)?.let(Uri::parse)
+        val gen = ++generation
+        sound.post {
+            if (gen != generation) return@post
+            val playing = ringtoneFor(chosen) ?: ringtoneFor(defaultAlarmUri()) ?: return@post
+            val started = runCatching {
+                playing.audioAttributes = attributes
+                playing.isLooping = true
+                playing.volume = if (crescendoOn) CRESCENDO_START else 1f
+                playing.play()
+            }.onFailure { Log.w(TAG, "Could not play the sound", it) }.isSuccess
+            if (!started) return@post
+            ringtone = playing
+            if (crescendoOn) {
+                crescendoStarted = SystemClock.elapsedRealtime()
+                sound.postDelayed(grow, CRESCENDO_STEP_MS)
+            }
+        }
     }
+
+    /** The sound at [uri], or null when the phone cannot play it. */
+    private fun ringtoneFor(uri: Uri?): Ringtone? {
+        if (uri == null) return null
+        return runCatching { RingtoneManager.getRingtone(this, uri) }.getOrNull()
+    }
+
+    /** The phone's default alarm sound, else its default ringtone. */
+    private fun defaultAlarmUri(): Uri? =
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
 
     private fun vibrate() {
         vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator?.also { device ->
             runCatching { device.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 800), 0)) }
         }
+    }
+
+    /**
+     * Asks for the sound for a moment, so the phone lowers other apps. A lost focus changes
+     * nothing: another app must never silence an alarm.
+     */
+    private fun takeFocus() {
+        val manager = audio ?: return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attributes)
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener { }
+            .build()
+        runCatching { manager.requestAudioFocus(request) }
+        focus = request
+    }
+
+    /** Gives the sound focus back. */
+    private fun dropFocus() {
+        val request = focus ?: return
+        focus = null
+        runCatching { audio?.abandonAudioFocusRequest(request) }
     }
 
     /**
@@ -139,15 +246,36 @@ class RingService : Service() {
         }.onFailure { Log.w(TAG, "Could not hold the phone awake", it) }.getOrNull()
     }
 
-    /** Stops the sound and the buzz. The note and the screen stay. */
+    /** Stops the sound, the buzz and the focus. The note and the screen stay. */
     private fun stopSound() {
         main.removeCallbacks(silence)
-        runCatching { ringtone?.stop() }
+        // The number changes first, so a start that is still queued does not play.
+        generation++
+        sound.removeCallbacks(grow)
+        sound.post {
+            runCatching { ringtone?.stop() }
+            ringtone = null
+        }
         runCatching { vibrator?.cancel() }
-        ringtone = null
         vibrator = null
+        dropFocus()
         runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
+    }
+
+    /**
+     * The "Silence after" time is over. The sound stops, and an alarm that was never dismissed is
+     * kept as missed, with a note that still offers Dismiss. The ring itself is over, so the
+     * service ends: nothing stays in the foreground once there is nothing to play.
+     */
+    private fun afterSilence() {
+        val ring = current ?: return end()
+        stopSound()
+        val alarm = Alarms.fromIntent(ring)
+        if (alarm == null) return end()
+        Alarms.noteMissed(this, alarm)
+        RingAlert.showSilenced(this, ring, silenceMinutes)
+        end()
     }
 
     /** Ends the ring for good: the sound goes and the note with it. */
@@ -159,6 +287,8 @@ class RingService : Service() {
         stopSound()
         stopForeground(STOP_FOREGROUND_REMOVE)
         runCatching { RingAlert.remove(this) }
+        // The queued stop still plays before the thread ends.
+        player.quitSafely()
         super.onDestroy()
     }
 
@@ -171,6 +301,7 @@ class RingService : Service() {
         private const val EXTRA_RING = "app.time.clock.extra.RING"
         private const val EXTRA_SILENCE = "app.time.clock.extra.SILENCE"
         private const val EXTRA_FULL_SCREEN = "app.time.clock.extra.FULL_SCREEN"
+        private const val EXTRA_CRESCENDO = "app.time.clock.extra.CRESCENDO"
 
         /** Starts a ring: the sound, the buzz, the note, and the ring screen when the phone allows it. */
         fun start(context: Context, ring: Intent, settings: Settings) {
@@ -179,6 +310,7 @@ class RingService : Service() {
                 .putExtra(EXTRA_RING, ring)
                 .putExtra(EXTRA_SILENCE, settings.silenceAfterMinutes)
                 .putExtra(EXTRA_FULL_SCREEN, settings.fullScreenAlerts)
+                .putExtra(EXTRA_CRESCENDO, settings.crescendo)
             // An exact alarm may start a foreground service from the background.
             runCatching { context.startForegroundService(intent) }
                 .onFailure { Log.w(TAG, "Could not start the ring", it) }

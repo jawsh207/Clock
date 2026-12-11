@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -81,11 +82,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Saves the alarm and puts it in (or takes it out of) the system alarm clock. */
     fun save(alarm: Alarm) {
+        // A saved alarm is one the user has just seen, so it is no longer missed.
+        val saved = alarm.copy(missed = false)
         viewModelScope.launch {
             // Saving and the system alarm clock call are slow: keep them off the main thread.
             withContext(Dispatchers.IO) {
-                alarmStore.upsert(alarm)
-                if (alarm.enabled) Alarms.schedule(context, alarm) else Alarms.cancel(context, alarm)
+                alarmStore.upsert(saved)
+                if (saved.enabled) Alarms.schedule(context, saved) else Alarms.cancel(context, saved)
             }
         }
     }
@@ -117,6 +120,10 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFullScreenAlerts(on: Boolean) {
         viewModelScope.launch { settingsStore.setFullScreenAlerts(on) }
+    }
+
+    fun setCrescendo(on: Boolean) {
+        viewModelScope.launch { settingsStore.setCrescendo(on) }
     }
 
     // Timers: the saved list, and the time the screens count down from.
@@ -278,10 +285,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 val wall = System.currentTimeMillis()
                 val phone = SystemClock.elapsedRealtime()
-                timers.value.filter { it.endAt != null && it.endAtElapsed == null }.forEach { timer ->
-                    val left = (timer.endAt!! - wall).coerceAtLeast(0L)
-                    timerStore.upsert(timer.copy(endAtElapsed = phone + left))
-                }
+                // The saved list itself, not the screen's copy, which may still be empty here.
+                timerStore.timers.first()
+                    .filter { it.endAt != null && it.endAtElapsed == null }
+                    .forEach { timer ->
+                        val left = (timer.endAt!! - wall).coerceAtLeast(0L)
+                        timerStore.upsert(timer.copy(endAtElapsed = phone + left))
+                    }
             }
         }
         // The app's only clock. Every tab reads it: the clock face and the next alarm countdown
