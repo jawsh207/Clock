@@ -100,7 +100,7 @@ object Notifications {
 
     const val CHANNEL_TIMER = "timer"
 
-    /** Notes that stay silent: the app could not set an alarm or a timer. */
+    /** Notes that show at once and stay silent: the app could not set an alarm or a timer. */
     private const val CHANNEL_PROBLEMS = "problems"
 
     /** A fixed id for [refused]; timer ids are never negative, so they cannot clash. */
@@ -131,8 +131,13 @@ object Notifications {
             NotificationChannel(
                 CHANNEL_PROBLEMS,
                 context.getString(R.string.channel_problems),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply { description = context.getString(R.string.channel_problems_description) },
+                // High, so the note shows over other apps, but silent: it has no sound to play.
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.channel_problems_description)
+                setSound(null, null)
+                enableVibration(false)
+            },
         )
     }
 

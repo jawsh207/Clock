@@ -63,6 +63,20 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 - [ ] Open the app. The alarm is still on and shows its next time.
 - [ ] Start a 10 minute timer, restart the phone, and do not open the app. The timer's notification appears at the end.
 
+## A refused alarm or timer
+
+The phone almost never refuses an alarm, so these checks show that the note is ready.
+
+- [ ] Open the phone's Settings > Apps > Clock > Notifications. The list has a channel
+      named "Alarms and timers not set". A note on this channel shows at once and makes no sound.
+- [ ] If the phone ever refuses an alarm or a timer, a note appears at once. Its title is
+      "Alarm not set" or "Timer not set". Its text says: "The phone did not accept it, so it
+      will not ring. Open the app and set it again." Tapping the note opens the app.
+- [ ] A later refusal replaces the earlier note. Only the latest one shows.
+- [ ] The error also goes to the log. Run `adb logcat -s Schedule` and look for the note's title.
+
+If notifications are turned off, the note cannot show. Only the log holds the error then.
+
 ## Timer finish
 
 - [ ] On the Timer tab, start a 1-minute timer. Lock the phone.
