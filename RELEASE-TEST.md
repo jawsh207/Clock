@@ -7,8 +7,10 @@ The release build is minified with R8, so class names change. Check that alarms 
 
 1. Build the APK: `./gradlew :app:assembleRelease`.
 2. Install it: `adb install app/build/outputs/apk/release/clock-release.apk`.
-3. Open the app. Allow notifications and exact alarms when the app asks.
-4. In Settings, set the snooze length to 5 minutes.
+3. Open the app. Allow notifications when the app asks. The app does not ask for exact alarms:
+   the system gives them to an alarm clock at install.
+4. In Settings, set the snooze length to 5 minutes. The page has three rows and no permissions
+   section.
 
 The release build uses the debug signing key unless you add a `keystore.properties` file in the
 project root with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. The build warns you

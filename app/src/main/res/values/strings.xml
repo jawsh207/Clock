@@ -20,7 +20,6 @@
     <string name="resume">Resume</string>
     <string name="reset">Reset</string>
     <string name="clear_search">Clear search</string>
-    <string name="allow">Allow</string>
 
     <!-- World clock -->
     <string name="your_time">Your time</string>
@@ -97,7 +96,6 @@
 
     <!-- Settings -->
     <string name="settings_general">General</string>
-    <string name="settings_permissions">Permissions</string>
     <string name="settings_snooze">Snooze length</string>
     <string name="settings_silence">Silence after</string>
     <string name="settings_time_format">Time format</string>
@@ -105,8 +103,6 @@
     <string name="format_system">System</string>
     <string name="format_12">12-hour</string>
     <string name="format_24">24-hour</string>
-    <string name="exact_alarms">Alarms &amp; reminders</string>
-    <string name="exact_alarms_body">Allow exact alarms so they ring on time.</string>
 
     <plurals name="minutes_count">
         <item quantity="one">%1$d minute</item>

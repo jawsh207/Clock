@@ -1,9 +1,5 @@
 package app.time.clock.ui.settings
 
-import android.app.AlarmManager
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,9 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,8 +39,6 @@ import app.time.clock.data.TimeFormat
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.segmentShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** One choice in a settings row: its value and the text that shows it. */
 private data class Option(val value: Int, val text: String)
@@ -56,10 +47,7 @@ private data class Option(val value: Int, val text: String)
 @Composable
 private fun minutesText(value: Int): String = pluralStringResource(R.plurals.minutes_count, value, value)
 
-/**
- * Settings: how long a snooze lasts, when a ringing alarm goes quiet, and how times are
- * written. The exact-alarm row appears only if the system has not allowed exact alarms.
- */
+/** Settings: how long a snooze lasts, when a ringing alarm goes quiet, and how times are written. */
 @Composable
 fun SettingsScreen(
     settings: Settings,
@@ -68,17 +56,6 @@ fun SettingsScreen(
     onTimeFormat: (TimeFormat) -> Unit,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
-    // The check is a system call, so it runs off the main thread; the row waits until it is known.
-    var canScheduleExact by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) {
-        canScheduleExact = withContext(Dispatchers.IO) {
-            runCatching {
-                context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() ?: false
-            }.getOrDefault(false)
-        }
-    }
-
     val snoozeOptions = listOf(
         Option(5, minutesText(5)),
         Option(10, minutesText(10)),
@@ -146,35 +123,6 @@ fun SettingsScreen(
                     )
                 }
 
-                if (canScheduleExact == false) {
-                    SectionHeader(stringResource(R.string.settings_permissions))
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        Surface(
-                            shape = segmentShape(0, 1),
-                            color = MaterialTheme.colorScheme.surfaceBright,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.exact_alarms), style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        stringResource(R.string.exact_alarms_body),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                TextButton(onClick = {
-                                    val intent = Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                        .setData(Uri.parse("package:${context.packageName}"))
-                                    runCatching { context.startActivity(intent) }
-                                }) { Text(stringResource(R.string.allow)) }
-                            }
-                        }
-                    }
-                }
                 Spacer(Modifier.height(96.dp))
             }
     
