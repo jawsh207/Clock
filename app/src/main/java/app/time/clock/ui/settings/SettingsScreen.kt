@@ -125,10 +125,8 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(96.dp))
             }
-    
         }
     }
-
 }
 
 /** A row that names its value and opens a menu to change it. */

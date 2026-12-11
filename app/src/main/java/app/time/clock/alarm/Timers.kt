@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.time.clock.MainActivity
@@ -41,7 +42,7 @@ object Timers {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val operation = done(context, timer)
         runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endAt, operation) }
-            .onFailure { Notifications.refused(context, R.string.timer_not_set, "timer", it) }
+            .onFailure { Notifications.refused(context, R.string.timer_not_set, it) }
     }
 
     /** Removes [timer]'s pending end, and any notification it left. */
@@ -100,7 +101,7 @@ object Notifications {
     const val CHANNEL_TIMER = "timer"
 
     /** Notes that stay silent: the app could not set an alarm or a timer. */
-    const val CHANNEL_PROBLEMS = "problems"
+    private const val CHANNEL_PROBLEMS = "problems"
 
     /** A fixed id for [refused]; timer ids are never negative, so they cannot clash. */
     private const val FAILED_ID = -1
@@ -137,11 +138,11 @@ object Notifications {
 
     /**
      * Says the system would not take an alarm or a timer, so it will not ring: the error goes to
-     * the log, and a note tells the user even when the app is closed. [what] names it in the log,
-     * and [title] is the note's title. The note makes no sound of its own.
+     * the log, and a note tells the user even when the app is closed. [title] names it in both.
+     * The note makes no sound of its own.
      */
-    fun refused(context: Context, title: Int, what: String, error: Throwable) {
-        Log.w(LOG_TAG, "The system did not set the $what", error)
+    fun refused(context: Context, @StringRes title: Int, error: Throwable) {
+        Log.w(LOG_TAG, context.getString(title), error)
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {

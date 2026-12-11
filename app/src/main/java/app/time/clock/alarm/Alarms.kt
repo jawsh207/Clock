@@ -68,7 +68,7 @@ object Alarms {
         val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
         val operation = ring(context, alarm, "clock://alarm/${alarm.id}")
         runCatching { manager.setAlarmClock(info, operation) }
-            .onFailure { Notifications.refused(context, R.string.alarm_not_set, "alarm", it) }
+            .onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
     }
 
     /** Removes [alarm]'s pending ring, and any snooze of it. */
@@ -85,7 +85,7 @@ object Alarms {
         val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
         val operation = ring(context, alarm, "clock://snooze/${alarm.id}")
         runCatching { manager.setAlarmClock(info, operation) }
-            .onFailure { Notifications.refused(context, R.string.alarm_not_set, "alarm", it) }
+            .onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
     }
 
     /** Puts every alarm back in the system alarm clock. Used after a reboot or a clock change. */
