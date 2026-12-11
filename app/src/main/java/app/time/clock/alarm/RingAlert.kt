@@ -187,10 +187,17 @@ object RingAlert {
         Alarms.snooze(context, alarm, minutes)
     }
 
-    /** The note's buttons: the same ring, with another action and an address of its own. */
+    /**
+     * The note's buttons: the same alarm or timer, with another action and an address of its own.
+     * The receiver is named, because a message with no name and no filter reaches no one.
+     */
     private fun button(context: Context, ring: Intent, action: String): PendingIntent {
         val address = "${ring.data ?: "clock://ring"}/$action"
-        val intent = Intent(ring).setAction(action).setData(Uri.parse(address))
+        val intent = Intent(context, RingReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse(address))
+            // The alarm or the timer travels as the ring carries it.
+            .putExtras(ring)
         return PendingIntent.getBroadcast(context, 0, intent, RING_FLAGS)
     }
 }
