@@ -1,9 +1,11 @@
 package app.time.clock.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.AlarmClock
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,11 +51,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.time.clock.ClockViewModel
 import app.time.clock.R
+import app.time.clock.alarm.RingAlert
 import app.time.clock.alarm.Timers
 import app.time.clock.data.Alarm
 import app.time.clock.data.Timer
@@ -103,6 +109,18 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     }
 
     val context = LocalContext.current
+    // Android shows a ring over the lock screen only when the phone allows full screen notes, and
+    // it does not ask for that. So the app asks when an alarm is set without it.
+    var askFullScreen by remember { mutableStateOf(false) }
+    val askFullScreenIfMissing: () -> Unit = {
+        if (!RingAlert.canUseFullScreen(context)) askFullScreen = true
+    }
+    // Ask once, on the first start, so the tap happens before the first alarm, not at its ring.
+    LaunchedEffect(Unit) {
+        if (askedFullScreen(context)) return@LaunchedEffect
+        markFullScreenAsked(context)
+        askFullScreenIfMissing()
+    }
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val use24 = TimeText.use24Hour(context, settings.timeFormat)
@@ -120,6 +138,7 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             tab = tab,
             onTabChange = { tab = it },
             open = open,
+            onFullScreenMissing = askFullScreenIfMissing,
         )
 
         Screen.Search -> SearchScreen(
@@ -142,6 +161,7 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             use24 = use24,
             onSave = { alarm ->
                 viewModel.save(alarm)
+                if (alarm.enabled) askFullScreenIfMissing()
                 back()
             },
             onDelete = { alarm ->
@@ -160,6 +180,51 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             onBack = back,
         )
     }
+
+    // The phone does not allow full screen notes yet, so a ring cannot cover the lock screen.
+    if (askFullScreen) {
+        AlertDialog(
+            onDismissRequest = { askFullScreen = false },
+            title = { Text(stringResource(R.string.full_screen_needed_title)) },
+            text = { Text(stringResource(R.string.full_screen_needed_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    askFullScreen = false
+                    openFullScreenSetting(context)
+                }) { Text(stringResource(R.string.full_screen_grant)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askFullScreen = false }) {
+                    Text(stringResource(R.string.full_screen_later))
+                }
+            },
+        )
+    }
+}
+
+/** True when the app has already asked about full screen notes. */
+private fun askedFullScreen(context: Context): Boolean =
+    context.getSharedPreferences("clock", Context.MODE_PRIVATE).getBoolean("asked_full_screen", false)
+
+/** Remembers the question, so the app never asks it again at a start. */
+private fun markFullScreenAsked(context: Context) {
+    context.getSharedPreferences("clock", Context.MODE_PRIVATE).edit()
+        .putBoolean("asked_full_screen", true)
+        .apply()
+}
+
+/** Opens this app's notification page, where the user allows full screen notes. */
+private fun openFullScreenSetting(context: Context) {
+    val page = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val opened = runCatching { context.startActivity(page) }.isSuccess
+    if (opened) return
+    // An older phone may not have that page, so the app's own page is the next best place.
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.parse("package:${context.packageName}"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(details) }
 }
 
 /** The tab an intent asks for, or null when it asks for none. */
@@ -201,6 +266,7 @@ private fun Home(
     tab: Tab,
     onTabChange: (Tab) -> Unit,
     open: (Screen) -> Unit,
+    onFullScreenMissing: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -292,6 +358,7 @@ private fun Home(
                             val time = TimeText.clock(alarm.hour, alarm.minute, use24)
                             val text = context.getString(R.string.alarm_set_for, time)
                             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                            onFullScreenMissing()
                         }
                     },
                     onAdd = { open(Screen.EditAlarm(null)) },

@@ -116,6 +116,12 @@ opens. A note shows during the ring.
 - [ ] The app's Settings has four rows: **Snooze length**, **Silence after**, **Time format** and
       **Gradual alarm volume**, all in one group. No row about full screen shows. A locked phone
       opens the ring screen, not just the note.
+- [ ] In the phone's Settings, turn off full screen notifications for this app, and install the
+      app again. On the first start, the app shows **Permission required** with **Grant
+      permission** and **Not now**. **Grant permission** opens the app's notification page. Turn
+      the permission on there, come back, and start the app again: no prompt shows.
+- [ ] With the permission off, close and open the app again. The first start prompt does not
+      come back. Turn an alarm on: the prompt does come back, once per set alarm.
 - [ ] A phone that is unlocked shows the note only. Android does not let an app take over an
       unlocked screen for a note; tap the note to see the ring screen.
 - [ ] Tap the note. The ring screen opens. The alarm keeps ringing: a touch never stops it.

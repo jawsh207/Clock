@@ -120,6 +120,12 @@
     <string name="settings_crescendo">Gradual alarm volume</string>
     <string name="settings_crescendo_body">Start the ring quiet and grow it to full volume over 30 seconds.</string>
     <string name="never">Never</string>
+
+    <!-- Full screen permission -->
+    <string name="full_screen_needed_title">Permission required</string>
+    <string name="full_screen_needed_body">Android shows a ringing alarm over the lock screen only if you allow full screen notifications for this app. Without it, the alarm shows a small card, also when the phone is locked. Tap Grant permission, then turn on Full screen notifications.</string>
+    <string name="full_screen_grant">Grant permission</string>
+    <string name="full_screen_later">Not now</string>
     <string name="format_system">System</string>
     <string name="format_12">12-hour</string>
     <string name="format_24">24-hour</string>
