@@ -125,7 +125,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _now = MutableStateFlow(System.currentTimeMillis())
+
+    /** The time a running timer counts down from. It stays put while no timer runs. */
     val now: StateFlow<Long> = _now.asStateFlow()
+
+    /** The wall clock, to the minute: what the clock face and the next alarm's countdown show. */
+    private val _minuteNow = MutableStateFlow(minuteOf(System.currentTimeMillis()))
+    val minuteNow: StateFlow<Long> = _minuteNow.asStateFlow()
 
     /** Timer ids are never reused, even when two timers start in the same millisecond. */
     private var lastTimerId = 0L
@@ -255,27 +261,33 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        // One ticker for both. It moves the clock the timers count down from, and the stopwatch;
-        // it does nothing while no timer runs and the stopwatch is stopped.
+        // The app's only clock. Every tab reads it: the clock face and the next alarm countdown
+        // take the minute, and a running timer or stopwatch takes the fast value.
         viewModelScope.launch {
             while (isActive) {
                 val clock = System.currentTimeMillis()
                 val running = timers.value.filter { it.running }
                 running.filter { it.remaining(clock) == 0L }.forEach(::markTimerDone)
-                // The clock moves on while any timer runs, so the last tick shows "Time's up".
+                // It moves on while any timer runs, so the last tick shows "Time's up".
                 if (running.isNotEmpty()) _now.value = clock
+                // A StateFlow drops the same value, so this only reaches the screens on a new minute.
+                _minuteNow.value = minuteOf(clock)
                 if (_stopwatch.value.running) {
                     _stopwatch.update { it.copy(elapsedMillis = stopwatchElapsed()) }
                 }
-                // Fast for the stopwatch, steady for a countdown, slow while nothing runs.
+                // Fast for the stopwatch, steady for a countdown, and a walk to the next whole
+                // second while nothing runs, so the minute turns over on time.
                 delay(
                     when {
                         _stopwatch.value.running -> 33
                         running.isNotEmpty() -> 200
-                        else -> 1_000
+                        else -> 1_000L - clock % 1_000L
                     },
                 )
             }
         }
     }
 }
+
+/** The start of the minute that [time] falls in. */
+private fun minuteOf(time: Long): Long = time - time % 60_000L

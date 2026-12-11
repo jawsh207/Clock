@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,28 +51,21 @@ import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.segmentShape
 import java.time.ZoneId
-import kotlinx.coroutines.delay
 
 /**
  * The Clock tab: the time where the phone is, then the places the user keeps, made from the
- * phone's own time zone ids. Times move on each minute.
+ * phone's own time zone ids. [now] comes from the app's one clock, a minute at a time.
  */
 @Composable
 fun ClockTab(
     places: List<String>,
     offeredZones: List<String>,
+    now: Long,
     use24: Boolean,
     contentPadding: PaddingValues,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
-    // One update at each new minute, which is as often as a clock needs.
-    val now by produceState(initialValue = System.currentTimeMillis()) {
-        while (true) {
-            delay(60_000L - System.currentTimeMillis() % 60_000L)
-            value = System.currentTimeMillis()
-        }
-    }
     var adding by rememberSaveable { mutableStateOf(false) }
     val home = ZoneId.systemDefault()
     val shown = places.mapNotNull { id -> runCatching { ZoneId.of(id) }.getOrNull() }

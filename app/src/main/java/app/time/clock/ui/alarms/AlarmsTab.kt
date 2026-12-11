@@ -19,11 +19,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -36,29 +31,22 @@ import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.util.TimeText
-import kotlinx.coroutines.delay
 
 /**
  * The Alarm tab: every alarm in one grouped card, each with its time, its days and a switch.
- * The next alarm is named above them, as the system will show it too.
+ * The next alarm is named above them, as the system will show it too. [now] comes from the app's
+ * one clock, a minute at a time.
  */
 @Composable
 fun AlarmsTab(
     alarms: List<Alarm>,
+    now: Long,
     use24: Boolean,
     contentPadding: PaddingValues,
     onOpen: (Long) -> Unit,
     onToggle: (Alarm, Boolean) -> Unit,
     onAdd: () -> Unit,
 ) {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            now = System.currentTimeMillis()
-        }
-    }
-    // Reckoned from the same clock as the label below it, so it moves on when a time passes.
     val next = alarms.mapNotNull { Alarms.nextTrigger(it, now) }.minOrNull()
 
     Column(

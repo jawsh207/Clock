@@ -196,6 +196,8 @@ private fun Home(
     val timers by viewModel.timers.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
+    // The clock face and the next alarm need only the minute.
+    val minuteNow by viewModel.minuteNow.collectAsStateWithLifecycle()
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
     // True while the wheels show to set a new timer. The "+" button opens and closes them.
     var timerEditor by rememberSaveable { mutableStateOf(false) }
@@ -247,6 +249,7 @@ private fun Home(
                 Tab.Clock -> ClockTab(
                     places = places,
                     offeredZones = offeredZones,
+                    now = minuteNow,
                     use24 = use24,
                     contentPadding = padding,
                     onAdd = viewModel::addPlace,
@@ -255,6 +258,7 @@ private fun Home(
 
                 Tab.Alarm -> AlarmsTab(
                     alarms = alarms,
+                    now = minuteNow,
                     use24 = use24,
                     contentPadding = padding,
                     onOpen = { open(Screen.EditAlarm(it)) },
