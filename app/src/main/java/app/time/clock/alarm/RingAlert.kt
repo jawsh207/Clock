@@ -1,7 +1,6 @@
 package app.time.clock.alarm
 
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -47,11 +46,6 @@ object RingAlert {
 
     /** True for the note's buttons: they carry the same alarm or timer as a ring. */
     fun handles(action: String?): Boolean = action == ACTION_DISMISS || action == ACTION_SNOOZE
-
-    /** True when the phone lets this app open a screen for a ring. */
-    fun canUseFullScreen(context: Context): Boolean = runCatching {
-        context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
-    }.getOrDefault(false)
 
     /**
      * The note for the alarm or timer in [ring], or null when it holds neither. It asks for the

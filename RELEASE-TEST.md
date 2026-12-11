@@ -113,9 +113,9 @@ opens. A note shows during the ring.
       **Dismiss**. The timer leaves the list.
 - [ ] The sound is the alarm's own sound. An alarm with no sound of its own plays the phone's
       default alarm sound.
-- [ ] In the app's Settings, there is no **Full screen notifications** switch. The row **Allow
-      full screen alarms** is not there. If it is there, tap it and allow the app, then come back:
-      the row goes. With it allowed, a locked phone opens the ring screen, not just the note.
+- [ ] The app's Settings has four rows: **Snooze length**, **Silence after**, **Time format** and
+      **Gradual alarm volume**, all in one group. No row about full screen shows. A locked phone
+      opens the ring screen, not just the note.
 - [ ] A phone that is unlocked shows the note only. Android does not let an app take over an
       unlocked screen for a note; tap the note to see the ring screen.
 - [ ] Tap the note. The ring screen opens. The alarm keeps ringing: a touch never stops it.

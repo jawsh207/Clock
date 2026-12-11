@@ -1,8 +1,5 @@
 package app.time.clock.ui.settings
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -28,7 +24,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,15 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.time.clock.R
-import app.time.clock.alarm.RingAlert
 import app.time.clock.data.Settings
 import app.time.clock.data.TimeFormat
 import app.time.clock.ui.components.SEGMENT_GAP
@@ -90,22 +80,6 @@ fun SettingsScreen(
         Option(TimeFormat.H12.ordinal, stringResource(R.string.format_12)),
         Option(TimeFormat.H24.ordinal, stringResource(R.string.format_24)),
     )
-
-    // The phone can refuse full screen notes, and then it shows only a card. The row below says
-    // so, and opens the phone's page where the user allows them. It is read again when this screen
-    // comes back.
-    val context = LocalContext.current
-    var canUseFullScreen by remember { mutableStateOf(RingAlert.canUseFullScreen(context)) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                canUseFullScreen = RingAlert.canUseFullScreen(context)
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
 
     // The page colour, as in Contacts: Surface also sets the text colour.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -161,54 +135,12 @@ fun SettingsScreen(
                         shape = segmentShape(3, 4),
                         onCheckedChange = onCrescendo,
                     )
-                    // The phone opens the ring screen only with this permission. Until the user
-                    // allows it, a ring shows the small card on the lock screen too.
-                    if (!canUseFullScreen) {
-                        Spacer(Modifier.height(8.dp))
-                        AllowRow(onClick = { openFullScreenSetting(context) })
-                    }
                 }
 
                 Spacer(Modifier.height(96.dp))
             }
         }
     }
-}
-
-/** The phone does not allow full screen alarms yet: this row opens the page where it does. */
-@Composable
-private fun AllowRow(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.settings_full_screen_allow),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    stringResource(R.string.settings_full_screen_allow_body),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Icon(Icons.Rounded.ChevronRight, null)
-        }
-    }
-}
-
-/** Opens the phone's page where the user allows this app to take over the screen. */
-private fun openFullScreenSetting(context: Context) {
-    val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-        .setData(Uri.parse("package:${context.packageName}"))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
 }
 
 /** A row with a switch: the setting is on or off. */
