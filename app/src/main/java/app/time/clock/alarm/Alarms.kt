@@ -30,7 +30,7 @@ object Alarms {
 
     const val ACTION_RING = "app.time.clock.action.RING"
 
-    /** Names the next alarm in the status bar. It carries nothing else, and rings nothing. */
+    /** The name of the next alarm that an older version put in the status bar. It rings nothing. */
     const val ACTION_NEXT = "app.time.clock.action.NEXT_ALARM"
     const val EXTRA_ID = "app.time.clock.extra.ID"
     const val EXTRA_HOUR = "app.time.clock.extra.HOUR"
@@ -86,34 +86,30 @@ object Alarms {
     }
 
     /**
-     * Sets [alarm] to ring at [at], and shows [at] as the next alarm in the status bar. The ring
-     * is an exact alarm of its own, as in the system's clock app: the still intent that names the
-     * next alarm reaches no service, so an alarm can never ring twice.
+     * Sets [alarm] to ring at [at], as the system's clock app does: the ring is one alarm clock
+     * entry. That entry rings on time in sleep, and the same entry names the next alarm in the
+     * status bar. The system names the soonest of these entries, so the status bar always names
+     * the soonest alarm that will ring.
      */
     private fun set(context: Context, alarm: Alarm, at: Long, address: String) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        runCatching {
-            manager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                at,
-                ring(context, alarm, address),
-            )
-        }.onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
-        // The phone only loses the picture in the status bar if it refuses this one.
+        // An older version named the next alarm in an entry of its own. Clear it, so only the
+        // entry that rings is left and the status bar cannot hold an older time.
+        runCatching { manager.cancel(legacyStill(context, address)) }
         runCatching {
             manager.setAlarmClock(
                 AlarmManager.AlarmClockInfo(at, showAlarm(context)),
-                still(context, address),
+                ring(context, alarm, address),
             )
-        }.onFailure { Log.w(TAG, "Could not show the next alarm", it) }
+        }.onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
     }
 
-    /** Removes [alarm]'s pending ring, its next-alarm name, and any snooze of it. */
+    /** Removes [alarm]'s pending ring, any snooze of it, and any name an older version left. */
     fun cancel(context: Context, alarm: Alarm) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         listOf("clock://alarm/${alarm.id}", "clock://snooze/${alarm.id}").forEach { address ->
             manager.cancel(ring(context, alarm, address))
-            manager.cancel(still(context, address))
+            manager.cancel(legacyStill(context, address))
             // An alarm set by an older version still holds a receiver intent. Clear that too.
             manager.cancel(legacyRing(context, address))
         }
@@ -178,10 +174,10 @@ object Alarms {
         PendingIntent.getForegroundService(context, 0, ringIntent(context, alarm, address), RING_FLAGS)
 
     /**
-     * The still intent that names the next alarm in the status bar. It reaches RingReceiver,
-     * which ignores it: the ring is set apart, so this one never starts a service.
+     * The entry that named the next alarm in an older version. Nothing sends it now: it is only
+     * cleared, so no old name stays in the status bar.
      */
-    private fun still(context: Context, address: String): PendingIntent = PendingIntent.getBroadcast(
+    private fun legacyStill(context: Context, address: String): PendingIntent = PendingIntent.getBroadcast(
         context,
         0,
         Intent(context, RingReceiver::class.java).setAction(ACTION_NEXT).setData(Uri.parse(address)),
