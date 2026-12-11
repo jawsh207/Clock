@@ -4,14 +4,7 @@ import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -52,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import app.time.clock.R
 import app.time.clock.data.Alarm
-import app.time.clock.data.AlarmStore
 import app.time.clock.data.Settings
 import app.time.clock.data.SettingsStore
 import app.time.clock.data.Timer
@@ -60,9 +52,7 @@ import app.time.clock.ui.theme.ClockTheme
 import app.time.clock.util.TimeText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,9 +60,9 @@ import kotlinx.coroutines.withContext
 private const val TAG = "Ring"
 
 /**
- * Rings an alarm or a finished timer: over the lock screen, with the screen on, playing the alarm
- * sound in a loop. It goes quiet after the "Silence after" setting, but the screen stays until it
- * is dismissed.
+ * The screen of a ringing alarm or a finished timer: the time, the label, Snooze and Dismiss.
+ * The sound comes from RingService, so this screen can open at any time during a ring, or not at
+ * all, and the ring is still heard.
  */
 class RingActivity : ComponentActivity() {
 
@@ -81,11 +71,6 @@ class RingActivity : ComponentActivity() {
 
     /** The timer that has finished, or null when an alarm rings. */
     private var timer by mutableStateOf<Timer?>(null)
-
-    private var ringtone: Ringtone? = null
-    private var vibrator: Vibrator? = null
-    private var soundStopped = false
-    private var ringJob: Job? = null
 
     /** The saved settings, and null until they are read. The screen shows the defaults until then. */
     private var settings by mutableStateOf<Settings?>(null)
@@ -97,24 +82,18 @@ class RingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         alarm = Alarms.fromIntent(intent)
         timer = Timers.ringingTimer(intent)
-        // The app may have been closed since the alarm was set, so its channels are made here.
-        Notifications.createChannels(this)
         if (alarm == null && timer == null) return finish()
-        // The screen rings from now on, so the fallback note must not.
-        RingAlert.cancel(this)
         // Back must not leave the ring going with no way out, and must not drop it: it dismisses.
         onBackPressedDispatcher.addCallback(this) { dismiss() }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         timer?.let { Notifications.timerDone(this, it.id, it.label) }
 
-        // Ringing waits for the saved settings, so its silence time is the user's. A screen that
-        // closes before they are read cancels this, and the ring never starts.
+        // The saved settings set the snooze length and the time format. The ring does not wait for
+        // them: RingService is already sounding.
         lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) {
+            settings = withContext(Dispatchers.IO) {
                 SettingsStore.get(this@RingActivity).settings.first()
             }
-            settings = saved
-            startRinging(saved)
         }
 
         setContent {
@@ -136,65 +115,13 @@ class RingActivity : ComponentActivity() {
         }
     }
 
-    private fun startRinging(settings: Settings) {
-        ringJob?.cancel()
-        ringJob = lifecycleScope.launch {
-            // The player is made on the main thread: a ringtone needs a Looper to play.
-            val ring = buildRingtone()
-            // The user may have dismissed the ring while the sound was loading.
-            if (soundStopped) {
-                runCatching { ring?.stop() }
-                return@launch
-            }
-            ringtone = ring
-            // A timer keeps no vibration setting, so its notification does the buzzing.
-            if (ring == null || alarm?.vibrate == true) vibrate()
-            if (settings.silenceAfterMinutes > 0) {
-                delay(settings.silenceAfterMinutes * 60_000L)
-                stopSound()
-            }
-        }
-    }
-
-    /** The alarm's sound, playing: its own sound first, else the phone's default alarm sound. */
-    private fun buildRingtone(): Ringtone? = runCatching {
-        val default = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val chosen = alarm?.sound?.let(Uri::parse)
-        val sound = chosen?.let { RingtoneManager.getRingtone(this, it) }
-            ?: RingtoneManager.getRingtone(this, default)
-        sound?.apply {
-            audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
-            isLooping = true
-            volume = 1f
-            play()
-        }
-    }.onFailure { Log.w(TAG, "Could not play the sound", it) }.getOrNull()
-
-    private fun vibrate() {
-        vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator?.also { device ->
-            runCatching { device.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 800), 0)) }
-        }
-    }
-
-    private fun stopSound() {
-        ringJob?.cancel()
-        ringJob = null
-        soundStopped = true
-        RingAlert.cancel(this)
-        runCatching { ringtone?.stop() }
-        runCatching { vibrator?.cancel() }
-        ringtone = null
-        vibrator = null
-    }
-
     /**
      * Stops the ring. An alarm is put back for its next day, or turned off when it rings once.
      * A timer is written down as done, and its notification goes.
      */
     private fun dismiss() {
-        stopSound()
-        // This runs outside the screen's scope, so closing the screen cannot stop it.
+        // The sound stops at once, and the work behind it finishes off the screen.
+        RingAlert.cancel(applicationContext)
         afterClose.launch {
             // The screen may be gone by now, so the work uses the app's own context.
             runCatching { RingAlert.dismiss(applicationContext, alarm, timer) }
@@ -208,7 +135,7 @@ class RingActivity : ComponentActivity() {
      * alarm is used up by the snooze, so an alarm that repeats is put back for its next day.
      */
     private fun snooze() {
-        stopSound()
+        RingAlert.cancel(applicationContext)
         val ringing = alarm ?: return finish()
         afterClose.launch {
             val app = applicationContext
@@ -226,22 +153,9 @@ class RingActivity : ComponentActivity() {
         val next = Alarms.fromIntent(intent)
         val finished = Timers.ringingTimer(intent)
         if (next == null && finished == null) return
-        stopSound()
-        soundStopped = false
         alarm = next
         timer = finished
         finished?.let { Notifications.timerDone(this, it.id, it.label) }
-        lifecycleScope.launch {
-            val saved = settings ?: withContext(Dispatchers.IO) {
-                SettingsStore.get(this@RingActivity).settings.first()
-            }
-            startRinging(saved)
-        }
-    }
-
-    override fun onDestroy() {
-        stopSound()
-        super.onDestroy()
     }
 }
 

@@ -9,7 +9,7 @@ The release build is minified with R8, so class names change. Check that alarms 
 2. Install it: `adb install app/build/outputs/apk/release/clock-release.apk`.
 3. Open the app. Allow notifications when the app asks. The app does not ask for exact alarms:
    the system gives them to an alarm clock at install.
-4. In Settings, set the snooze length to 5 minutes. The page has three rows and no permissions
+4. In Settings, set the snooze length to 5 minutes. The page has four rows and no permissions
    section.
 
 The release build uses the debug signing key unless you add a `keystore.properties` file in the
@@ -96,21 +96,36 @@ If notifications are turned off, the note cannot show. Only the log holds the er
 
 ## Fallback note
 
-Sometimes the phone does not let the ring screen open. A loud note must ring then.
+The app makes the ring sound itself, in a small service, so the sound does not stop when the shade
+opens. A note shows during the ring.
 
 - [ ] Open the phone's Settings > Apps > Clock > Notifications. A channel named "Ringing alarms
-      and timers" is in the list.
+      and timers" is in the list. It makes no sound of its own.
 - [ ] Set an alarm 1 minute from now. Close the app and lock the phone. Either the ring screen
       opens, or a note shows with **Snooze** and **Dismiss**. The phone plays the sound either way.
-- [ ] The note repeats its sound until you tap a button. It goes quiet at the **Silence after**
-      time.
+- [ ] Pull the notification shade down while the alarm rings. The sound does not stop, and it does
+      not start again from the beginning. The note is still there.
+- [ ] The sound goes quiet at the **Silence after** time. The note and the ring screen stay.
 - [ ] Tap **Snooze** on the note. The phone rings again after the snooze length.
 - [ ] Tap **Dismiss** on the note. The sound stops. The alarm is off, or it moves to its next day.
 - [ ] Swipe the note away. It stays: only the buttons stop it.
 - [ ] Start a 1 minute timer, close the app and lock the phone. If the note shows, tap
       **Dismiss**. The timer leaves the list.
-- [ ] The note plays the phone's default alarm sound, even when the alarm has its own sound.
-- [ ] Tap the note. The ring screen opens.
+- [ ] The sound is the alarm's own sound. An alarm with no sound of its own plays the phone's
+      default alarm sound.
+- [ ] In the app's Settings, **Full screen notifications** is on. The row **Allow full screen
+      notifications** is not there. If it is there, tap it and allow the app, then come back: the
+      row goes. With it allowed, a locked phone opens the ring screen, not just the note.
+- [ ] A phone that is unlocked shows the note only. Android does not let an app take over an
+      unlocked screen for a note; tap the note to see the ring screen.
+- [ ] Tap the note. The ring screen opens. The alarm keeps ringing: a touch never stops it.
+- [ ] Tap anywhere on the note, outside its buttons. The alarm is still on: its switch is still
+      on, or it shows its next day. Only **Snooze** and **Dismiss** stop it.
+- [ ] Open the app during a ring and close the ring screen with the phone's back gesture. The ring
+      stops at once, and it does not come back.
+- [ ] Turn **Full screen notifications** off in the app's Settings and set an alarm 1 minute from
+      now. Lock the phone. The phone does not take over the screen: the note rings in the shade
+      and the status bar. Tap the note, then **Dismiss**. Turn the setting back on afterwards.
 
 ## Timer tab
 

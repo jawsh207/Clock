@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The fallback note opens the ring screen over the lock screen. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- RingService plays the alarm sound, so the note cannot cut it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:allowBackup="true"
@@ -50,10 +53,16 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.Clock" />
 
-        <!-- The system's ring: opens the ring screen, or posts the fallback note if it cannot. -->
+        <!-- The system's ring: hands the alarm or timer to RingService. -->
         <receiver
             android:name=".alarm.RingReceiver"
             android:exported="false" />
+
+        <!-- Plays the ring sound and keeps the note up until the ring ends. -->
+        <service
+            android:name=".alarm.RingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Puts alarms back after a reboot or a clock change. -->
         <receiver

@@ -3,6 +3,7 @@ package app.time.clock.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -157,6 +158,8 @@ data class Settings(
     /** Seconds are not used; 0 means the ringing never goes quiet. */
     val silenceAfterMinutes: Int = 5,
     val timeFormat: TimeFormat = TimeFormat.System,
+    /** True when a ring may take over the whole screen, over other apps and the lock screen. */
+    val fullScreenAlerts: Boolean = true,
 )
 
 enum class TimeFormat { System, H12, H24 }
@@ -166,6 +169,7 @@ class SettingsStore private constructor(private val context: Context) {
     private val snoozeKey = intPreferencesKey("snooze_minutes")
     private val silenceKey = intPreferencesKey("silence_after_minutes")
     private val formatKey = stringPreferencesKey("time_format")
+    private val fullScreenKey = booleanPreferencesKey("full_screen_alerts")
 
     val settings: Flow<Settings> = context.clockData.data
         .map { preferences ->
@@ -174,6 +178,7 @@ class SettingsStore private constructor(private val context: Context) {
                 silenceAfterMinutes = preferences[silenceKey] ?: 5,
                 timeFormat = preferences[formatKey]?.let { name -> TimeFormat.entries.firstOrNull { it.name == name } }
                     ?: TimeFormat.System,
+                fullScreenAlerts = preferences[fullScreenKey] ?: true,
             )
         }
         .flowOn(Dispatchers.IO)
@@ -188,6 +193,10 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setTimeFormat(format: TimeFormat) {
         context.clockData.edit { it[formatKey] = format.name }
+    }
+
+    suspend fun setFullScreenAlerts(on: Boolean) {
+        context.clockData.edit { it[fullScreenKey] = on }
     }
 
     companion object {

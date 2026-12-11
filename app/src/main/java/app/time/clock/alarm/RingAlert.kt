@@ -1,6 +1,7 @@
 package app.time.clock.alarm
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
+import app.time.clock.data.Settings
 import app.time.clock.data.SettingsStore
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerStore
@@ -21,14 +23,14 @@ import kotlinx.coroutines.runBlocking
 private const val TAG = "Ring"
 
 /** The note's id. Timer ids are 0 or more, and -1 is a refused alarm or timer. */
-private const val ALERT_ID = -2
+internal const val ALERT_ID = -2
 
 /** A new ring replaces an old pending intent with the same address. */
 internal val RING_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
 /**
- * The fallback for a ring that has no screen: a loud note, over other apps and the lock screen,
- * with Snooze and Dismiss. The ring screen cancels it when it opens, so only one rings.
+ * The note that shows while a ring sounds, and the way a ring ends. The note itself is silent:
+ * RingService makes the sound, because Android stops a note's own sound when the shade opens.
  */
 object RingAlert {
 
@@ -38,13 +40,20 @@ object RingAlert {
     /** True for the note's buttons: they carry the same alarm or timer as a ring. */
     fun handles(action: String?): Boolean = action == ACTION_DISMISS || action == ACTION_SNOOZE
 
-    /** Posts the note for the alarm or timer in [ring]. Its sound stops after [silenceMinutes]. */
-    fun notify(context: Context, ring: Intent, silenceMinutes: Int) {
+    /** True when the phone lets this app open a screen over other apps for a note. */
+    fun canUseFullScreen(context: Context): Boolean = runCatching {
+        context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
+    }.getOrDefault(false)
+
+    /**
+     * The note for the alarm or timer in [ring], or null when it holds neither. It goes over other
+     * apps, and the phone opens the ring screen from it only when [fullScreen] is true and when the
+     * user allowed full screen notes for this app.
+     */
+    fun build(context: Context, ring: Intent, fullScreen: Boolean): Notification? {
         val alarm = Alarms.fromIntent(ring)
         val timer = Timers.ringingTimer(ring)
-        if (alarm == null && timer == null) return
-        if (!Notifications.canPost(context)) return
-        Notifications.createChannels(context)
+        if (alarm == null && timer == null) return null
         val open = ringScreenIntent(context, ringScreen(context, ring))
         val label = alarm?.label?.takeIf(String::isNotBlank)
             ?: timer?.label?.takeIf(String::isNotBlank)
@@ -59,24 +68,29 @@ object RingAlert {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            // Swiping the note away would lose the ring's own next time, so the buttons stop it.
+            // Only the buttons stop the ring: a touch on the note must never end it.
             .setOngoing(true)
+            .setAutoCancel(false)
+            // The sound comes from RingService, so the note must stay quiet.
+            .setSilent(true)
             .setContentIntent(open)
-            .setFullScreenIntent(open, true)
+        if (fullScreen && canUseFullScreen(context)) builder.setFullScreenIntent(open, true)
         if (alarm?.snooze == true) {
             builder.addAction(0, context.getString(R.string.snooze), button(context, ring, ACTION_SNOOZE))
         }
         builder.addAction(0, context.getString(R.string.dismiss), button(context, ring, ACTION_DISMISS))
-        if (silenceMinutes > 0) builder.setTimeoutAfter(silenceMinutes * 60_000L)
-        val note = builder.build()
-        // The note repeats its sound until it goes, like a ringing alarm.
-        note.flags = note.flags or Notification.FLAG_INSISTENT
-        runCatching { NotificationManagerCompat.from(context).notify(ALERT_ID, note) }
+        return builder.build()
     }
 
-    /** Removes the note, and its sound with it. */
-    fun cancel(context: Context) {
+    /** Removes the note, without its own sound to stop. */
+    fun remove(context: Context) {
         runCatching { NotificationManagerCompat.from(context).cancel(ALERT_ID) }
+    }
+
+    /** Stops the sound and removes the note. */
+    fun cancel(context: Context) {
+        RingService.stop(context)
+        remove(context)
     }
 
     /** Stops the ring in [ring] for good: an alarm moves to its next day, a timer is done. */
@@ -121,8 +135,8 @@ object RingAlert {
 }
 
 /**
- * The system's alarm and timer ends come here. It posts the note and opens the ring screen, so a
- * ring is heard even when the phone blocks the screen. The note's buttons come here too.
+ * The system's alarm and timer ends come here. It hands the ring to RingService, so the sound
+ * starts even when the phone blocks the ring screen. The note's buttons come here too.
  */
 class RingReceiver : BroadcastReceiver() {
 
@@ -145,12 +159,10 @@ class RingReceiver : BroadcastReceiver() {
     }
 
     private suspend fun ring(context: Context, intent: Intent) {
-        val silence = runCatching { SettingsStore.get(context).settings.first().silenceAfterMinutes }
-            .getOrDefault(0)
-        // The note goes first, so the ring screen can cancel it the moment it opens.
-        RingAlert.notify(context, intent, silence)
-        runCatching { ringScreenIntent(context, ringScreen(context, intent)).send() }
-            .onFailure { Log.w(TAG, "Could not open the ring screen", it) }
+        val saved = runCatching { SettingsStore.get(context).settings.first() }.getOrDefault(Settings())
+        // A repeating alarm goes back for its next day at once, so nothing later can lose it.
+        Alarms.fromIntent(intent)?.let { Alarms.keepNext(context, it) }
+        RingService.start(context, intent, saved)
     }
 
     /** Runs the work off the main thread, and keeps the receiver alive until it ends. */

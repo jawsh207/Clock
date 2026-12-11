@@ -9,8 +9,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
@@ -102,8 +100,11 @@ object Notifications {
 
     const val CHANNEL_TIMER = "timer_done"
 
-    /** The fallback note: loud, and it opens the ring screen. */
-    const val CHANNEL_RING = "ring"
+    /**
+     * The note that shows while a ring sounds. The note is silent: RingService plays the sound,
+     * because Android stops a note's own sound as soon as the shade opens.
+     */
+    const val CHANNEL_RING = "ring_alert"
 
     /** Notes that show at once and stay silent: the app could not set an alarm or a timer. */
     private const val CHANNEL_PROBLEMS = "problems"
@@ -133,10 +134,9 @@ object Notifications {
             vibrationPattern = longArrayOf(0, 700, 300, 700)
         }
         manager.createNotificationChannel(channel)
-        // The note for a ring that has no screen. Its sound is the phone's own alarm sound,
-        // because a channel keeps one sound, and the alarm's own sound may be any file.
-        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        // The old channel rang its own sound, and Android stops that sound when the shade opens.
+        // A channel keeps its sound for good, so the note moves to a silent channel instead.
+        manager.deleteNotificationChannel("ring")
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_RING,
@@ -144,14 +144,9 @@ object Notifications {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = context.getString(R.string.channel_ring_description)
-                alarmSound?.let {
-                    setSound(
-                        it,
-                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
-                    )
-                }
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 700, 800)
+                // The sound and the buzz come from RingService, so the note stays quiet.
+                setSound(null, null)
+                enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
         )

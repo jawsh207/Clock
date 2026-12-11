@@ -59,12 +59,28 @@ object Alarms {
 
     /** Hands [alarm] to the system alarm clock. Call it after every change to the alarm. */
     fun schedule(context: Context, alarm: Alarm) {
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val at = nextTrigger(alarm)
         if (!alarm.enabled || at == null) {
             cancel(context, alarm)
             return
         }
+        put(context, alarm, at)
+    }
+
+    /**
+     * Sends a repeating alarm to its next day as soon as it rings. The system uses up the alarm
+     * when it fires, so this keeps the alarm set even when the ring screen never shows.
+     */
+    fun keepNext(context: Context, alarm: Alarm) {
+        if (!alarm.repeats) return
+        // A minute ahead, so the ring that just fired is never set again.
+        val at = nextTrigger(alarm.copy(enabled = true), System.currentTimeMillis() + 60_000L) ?: return
+        put(context, alarm, at)
+    }
+
+    /** Sets [alarm] to ring at [at] in the system alarm clock. */
+    private fun put(context: Context, alarm: Alarm, at: Long) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
         val operation = ring(context, alarm, "clock://alarm/${alarm.id}")
         runCatching { manager.setAlarmClock(info, operation) }

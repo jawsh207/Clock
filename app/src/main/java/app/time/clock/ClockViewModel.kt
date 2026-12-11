@@ -115,6 +115,10 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setTimeFormat(format) }
     }
 
+    fun setFullScreenAlerts(on: Boolean) {
+        viewModelScope.launch { settingsStore.setFullScreenAlerts(on) }
+    }
+
     // Timers: the saved list, and the time the screens count down from.
 
     val timers: StateFlow<List<Timer>> = timerStore.timers
