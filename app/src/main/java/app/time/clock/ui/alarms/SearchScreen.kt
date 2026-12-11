@@ -44,21 +44,32 @@ import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerPreset
+import app.time.clock.ui.Landing
 import app.time.clock.ui.components.EmptyState
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.ui.theme.searchBar
 import app.time.clock.util.TimeText
 
+/** How a timer reads in the results. */
+private enum class TimerState { Running, Paused, Done, Saved }
+
 /** One result: an alarm, or a timer that is set or saved. */
 private sealed interface Found {
     data class OfAlarm(val alarm: Alarm) : Found
-    data class OfTimer(val label: String, val totalMillis: Long) : Found
+    /** A timer, with the tab and card that show it. */
+    data class OfTimer(
+        val label: String,
+        val totalMillis: Long,
+        val state: TimerState,
+        val landing: Landing,
+    ) : Found
 }
 
 /**
- * Finds alarms by label, time or day, and timers by name or length. A picked alarm opens on its
- * edit screen; a picked timer, or a timer that is picked by its saved length, opens the Timer tab.
+ * Finds alarms by label, time or day, and timers by name or length. A picked result opens its tab
+ * and shows the item there. Each result says what the item is doing: an alarm is on or off, and a
+ * timer runs, is paused or done, or is only a saved one.
  */
 @Composable
 fun SearchScreen(
@@ -67,8 +78,7 @@ fun SearchScreen(
     presets: List<TimerPreset>,
     use24: Boolean,
     onBack: () -> Unit,
-    onOpenAlarm: (Long) -> Unit,
-    onOpenTimer: () -> Unit,
+    onLand: (Landing) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
@@ -83,11 +93,22 @@ fun SearchScreen(
                     TimeText.clock(alarm.hour, alarm.minute, !use24).contains(text, ignoreCase = true) ||
                     daysLabelText(alarm.days).contains(text, ignoreCase = true)
             }.map { Found.OfAlarm(it) }
-            val foundTimers = (timers.map { it.label to it.totalMillis } +
-                presets.map { it.label to it.totalMillis })
-                .filter { (label, length) -> matches(label, length, text) }
-                .map { (label, length) -> Found.OfTimer(label, length) }
-            foundAlarms + foundTimers
+            val foundTimers = timers.filter { matches(it.label, it.totalMillis, text) }.map { timer ->
+                Found.OfTimer(
+                    label = timer.label,
+                    totalMillis = timer.totalMillis,
+                    state = when {
+                        timer.running -> TimerState.Running
+                        timer.remainingMillis == 0L -> TimerState.Done
+                        else -> TimerState.Paused
+                    },
+                    landing = Landing.OnTimer(timer.id),
+                )
+            }
+            val foundPresets = presets.filter { matches(it.label, it.totalMillis, text) }.map { preset ->
+                Found.OfTimer(preset.label, preset.totalMillis, TimerState.Saved, Landing.OnPreset(preset))
+            }
+            foundAlarms + foundTimers + foundPresets
         }
     }
 
@@ -145,8 +166,8 @@ fun SearchScreen(
                             shape = segmentShape(index, results.size),
                             onClick = {
                                 when (found) {
-                                    is Found.OfAlarm -> onOpenAlarm(found.alarm.id)
-                                    is Found.OfTimer -> onOpenTimer()
+                                    is Found.OfAlarm -> onLand(Landing.OnAlarm(found.alarm.id))
+                                    is Found.OfTimer -> onLand(found.landing)
                                 }
                             },
                         )
@@ -158,46 +179,67 @@ fun SearchScreen(
     }
 }
 
-/** One result as a card: an alarm shows its time large, a timer shows its name and length. */
+/**
+ * One result as a card: an alarm shows its time large, a timer shows its name and length, and
+ * both name their state at the end of the row.
+ */
 @Composable
-private fun ResultRow(
-    found: Found,
-    use24: Boolean,
-    shape: Shape,
-    onClick: () -> Unit,
-) {
+private fun ResultRow(found: Found, use24: Boolean, shape: Shape, onClick: () -> Unit) {
+    val state = when (found) {
+        is Found.OfAlarm -> stringResource(
+            if (found.alarm.enabled) R.string.state_on else R.string.state_off,
+        )
+        is Found.OfTimer -> stringResource(
+            when (found.state) {
+                TimerState.Running -> R.string.state_running
+                TimerState.Paused -> R.string.state_paused
+                TimerState.Done -> R.string.timer_done_title
+                TimerState.Saved -> R.string.state_saved
+            },
+        )
+    }
     Surface(
         onClick = onClick,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-            when (found) {
-                is Found.OfAlarm -> {
-                    Text(
-                        TimeText.clock(found.alarm.hour, found.alarm.minute, use24),
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                    Text(
-                        alarmSubtitle(found.alarm),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                when (found) {
+                    is Found.OfAlarm -> {
+                        Text(
+                            TimeText.clock(found.alarm.hour, found.alarm.minute, use24),
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Text(
+                            alarmSubtitle(found.alarm),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
-                is Found.OfTimer -> {
-                    Text(
-                        found.label.ifBlank { stringResource(R.string.timer) },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        TimeText.duration(found.totalMillis),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    is Found.OfTimer -> {
+                        Text(
+                            found.label.ifBlank { stringResource(R.string.timer) },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            TimeText.duration(found.totalMillis),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
+            Text(
+                state,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

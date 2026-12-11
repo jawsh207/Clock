@@ -135,8 +135,11 @@ If notifications are turned off, the note cannot show. Only the log holds the er
 - [ ] Type a letter. The list shows only alarms that match, by time, day or label.
 - [ ] Type the name of a timer, such as "Egg". That timer shows in the list too, with its length.
 - [ ] Type a timer's length, such as "0:07". The timer shows.
-- [ ] Tap a timer in the list. The app opens the Timer tab.
-- [ ] Tap an alarm in the list. The alarm's edit screen opens.
+- [ ] Each timer result says what it is doing: **Running**, **Paused**, **Time's up** or **Saved**.
+      Each alarm result says **On** or **Off**.
+- [ ] Tap a timer in the list. The app opens the Timer tab, scrolls to that timer and rings it.
+      The ring goes after about 3 seconds.
+- [ ] Tap an alarm in the list. The app opens the Alarm tab and rings that alarm.
 - [ ] Type text that matches nothing. The screen shows the empty message.
 - [ ] The clear button empties the field. The back arrow returns to the tabs.
 

@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.time.clock.R
@@ -29,13 +30,14 @@ import app.time.clock.data.Alarm
 import app.time.clock.ui.components.EmptyState
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
+import app.time.clock.ui.components.highlightCard
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.util.TimeText
 
 /**
  * The Alarm tab: every alarm in one grouped card, each with its time, its days and a switch.
  * The next alarm is named above them, as the system will show it too. [now] comes from the app's
- * one clock, a minute at a time.
+ * one clock, a minute at a time. The alarm named by [highlight] is scrolled to and ringed.
  */
 @Composable
 fun AlarmsTab(
@@ -46,6 +48,7 @@ fun AlarmsTab(
     onOpen: (Long) -> Unit,
     onToggle: (Alarm, Boolean) -> Unit,
     onAdd: () -> Unit,
+    highlight: Long? = null,
 ) {
     val next = alarms.mapNotNull { Alarms.nextTrigger(it, now) }.minOrNull()
 
@@ -77,6 +80,7 @@ fun AlarmsTab(
                         alarm = alarm,
                         use24 = use24,
                         shape = segmentShape(index, alarms.size),
+                        highlighted = alarm.id == highlight,
                         onOpen = { onOpen(alarm.id) },
                         onToggle = { onToggle(alarm, it) },
                     )
@@ -92,7 +96,8 @@ fun AlarmsTab(
 private fun AlarmRow(
     alarm: Alarm,
     use24: Boolean,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
+    highlighted: Boolean,
     onOpen: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
@@ -100,7 +105,7 @@ private fun AlarmRow(
         onClick = onOpen,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceBright,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().highlightCard(highlighted, shape),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),

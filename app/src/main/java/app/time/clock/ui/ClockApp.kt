@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,6 +65,7 @@ import app.time.clock.ui.stopwatch.StopwatchTab
 import app.time.clock.ui.timer.TimerTab
 import app.time.clock.ui.worldclock.ClockTab
 import app.time.clock.util.TimeText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The bottom tabs, in order. The clock is home, then the alarms. */
@@ -83,6 +85,14 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     AskForNotifications()
 
     var tab by rememberSaveable { mutableStateOf(requestedTab(intent) ?: Tab.Clock) }
+    // The result that was just picked on the search screen: its tab rings it for a moment.
+    var landing by remember { mutableStateOf<Landing?>(null) }
+    LaunchedEffect(landing) {
+        if (landing != null) {
+            delay(2_500L)
+            landing = null
+        }
+    }
     val stack = rememberBackStack()
     val open: (Screen) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -110,6 +120,7 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             timers = timers,
             presets = presets,
             use24 = use24,
+            landing = landing,
             tab = tab,
             onTabChange = { tab = it },
             open = open,
@@ -121,11 +132,11 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             presets = presets,
             use24 = use24,
             onBack = back,
-            onOpenAlarm = { open(Screen.EditAlarm(it)) },
-            // A timer is set and changed on its own tab, so a picked one goes there.
-            onOpenTimer = {
+            // A picked result opens its own tab, so the alarm or timer shows in its place.
+            onLand = { picked ->
                 back()
-                tab = Tab.Timer
+                tab = if (picked is Landing.OnAlarm) Tab.Alarm else Tab.Timer
+                landing = picked
             },
         )
 
@@ -189,6 +200,7 @@ private fun Home(
     timers: List<Timer>,
     presets: List<TimerPreset>,
     use24: Boolean,
+    landing: Landing?,
     tab: Tab,
     onTabChange: (Tab) -> Unit,
     open: (Screen) -> Unit,
@@ -277,6 +289,7 @@ private fun Home(
                     onOpen = { open(Screen.EditAlarm(it)) },
                     onToggle = viewModel::setEnabled,
                     onAdd = { open(Screen.EditAlarm(null)) },
+                    highlight = (landing as? Landing.OnAlarm)?.id,
                 )
 
                 Tab.Timer -> TimerTab(
@@ -293,6 +306,8 @@ private fun Home(
                     onPause = viewModel::pauseTimer,
                     onResume = viewModel::resumeTimer,
                     onDelete = viewModel::deleteTimer,
+                    highlightTimer = (landing as? Landing.OnTimer)?.id,
+                    highlightPreset = (landing as? Landing.OnPreset)?.preset,
                 )
 
                 Tab.Stopwatch -> StopwatchTab(

@@ -48,6 +48,7 @@ import app.time.clock.data.TimerPreset
 import app.time.clock.ui.components.EmptyState
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
+import app.time.clock.ui.components.highlightCard
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.util.TimeText
 
@@ -59,7 +60,8 @@ private val WHEEL_ITEM = 48.dp
  * The wheels that set a new timer show only while [editorOpen]: the app's "+" button opens them,
  * and Start or Save closes them. Each running timer shows as a large card with its countdown, and
  * a timer that is paused or done keeps a small card. Every running timer's end is held by the
- * system, so the timers run on after the app is closed.
+ * system, so the timers run on after the app is closed. The timer or saved timer named by
+ * [highlightTimer] or [highlightPreset] is scrolled to and ringed.
  */
 @Composable
 fun TimerTab(
@@ -76,6 +78,8 @@ fun TimerTab(
     onPause: (Timer) -> Unit,
     onResume: (Timer) -> Unit,
     onDelete: (Timer) -> Unit,
+    highlightTimer: Long? = null,
+    highlightPreset: TimerPreset? = null,
 ) {
     var hours by rememberSaveable { mutableIntStateOf(0) }
     var minutes by rememberSaveable { mutableIntStateOf(5) }
@@ -152,6 +156,7 @@ fun TimerTab(
                     PresetRow(
                         preset = preset,
                         shape = segmentShape(index, presets.size),
+                        highlighted = preset == highlightPreset,
                         onStart = {
                             onStartPreset(preset)
                             onEditorOpen(false)
@@ -171,6 +176,7 @@ fun TimerTab(
                         timer = timer,
                         now = now,
                         shape = segmentShape(index, timers.size),
+                        highlighted = timer.id == highlightTimer,
                         onPause = { onPause(timer) },
                         onResume = { onResume(timer) },
                         onDelete = { onDelete(timer) },
@@ -187,10 +193,15 @@ fun TimerTab(
 private fun PresetRow(
     preset: TimerPreset,
     shape: Shape,
+    highlighted: Boolean,
     onStart: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceBright, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth().highlightCard(highlighted, shape),
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -223,6 +234,7 @@ private fun TimerCard(
     timer: Timer,
     now: Long,
     shape: Shape,
+    highlighted: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onDelete: () -> Unit,
@@ -233,7 +245,7 @@ private fun TimerCard(
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceBright,
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        modifier = Modifier.fillMaxWidth().animateContentSize().highlightCard(highlighted, shape),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (big) 24.dp else 16.dp)) {
             Text(timer.label.ifBlank { stringResource(R.string.timer) }, style = MaterialTheme.typography.titleMedium)

@@ -21,6 +21,13 @@
     <string name="reset">Reset</string>
     <string name="clear_search">Clear search</string>
 
+    <!-- Search results: what an alarm or a timer is doing -->
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+    <string name="state_running">Running</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_saved">Saved</string>
+
     <!-- World clock -->
     <string name="your_time">Your time</string>
     <string name="zone_line">%1$s · %2$s</string>
