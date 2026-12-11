@@ -128,9 +128,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     val presets: StateFlow<List<TimerPreset>> = timerStore.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _now = MutableStateFlow(System.currentTimeMillis())
+    private val _now = MutableStateFlow(SystemClock.elapsedRealtime())
 
-    /** The time a running timer counts down from. It stays put while no timer runs. */
+    /** The phone's own clock, which a running timer counts down to. It stays put while none runs. */
     val now: StateFlow<Long> = _now.asStateFlow()
 
     /** The wall clock, to the minute: what the clock face and the next alarm's countdown show. */
@@ -150,13 +150,15 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         if (totalMillis <= 0L) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val phone = SystemClock.elapsedRealtime()
             val timer = Timer(
                 id = nextTimerId(),
                 label = label.trim(),
                 totalMillis = totalMillis,
                 endAt = now + totalMillis,
+                endAtElapsed = phone + totalMillis,
             )
-            _now.value = now
+            _now.value = phone
             withContext(Dispatchers.IO) {
                 timerStore.upsert(timer)
                 Timers.schedule(context, timer)
@@ -166,9 +168,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pauseTimer(timer: Timer) {
         viewModelScope.launch {
-            val left = timer.remaining(System.currentTimeMillis())
+            val left = timer.remaining(SystemClock.elapsedRealtime())
             if (left <= 0L) return@launch
-            val paused = timer.copy(endAt = null, remainingMillis = left)
+            val paused = timer.copy(endAt = null, endAtElapsed = null, remainingMillis = left)
             withContext(Dispatchers.IO) {
                 timerStore.upsert(paused)
                 Timers.cancel(context, timer)
@@ -180,8 +182,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (timer.running || timer.remainingMillis <= 0L) return@launch
             val now = System.currentTimeMillis()
-            val resumed = timer.copy(endAt = now + timer.remainingMillis, remainingMillis = 0L)
-            _now.value = now
+            val phone = SystemClock.elapsedRealtime()
+            val resumed = timer.copy(
+                endAt = now + timer.remainingMillis,
+                endAtElapsed = phone + timer.remainingMillis,
+                remainingMillis = 0L,
+            )
+            _now.value = phone
             withContext(Dispatchers.IO) {
                 timerStore.upsert(resumed)
                 Timers.schedule(context, resumed)
@@ -258,24 +265,37 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         if (!finishing.add(timer.id)) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                timerStore.upsert(timer.copy(endAt = null, remainingMillis = 0L))
+                timerStore.upsert(timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L))
             }
             finishing.remove(timer.id)
         }
     }
 
     init {
+        // A timer saved by an older version knows only its wall-clock end, so it gets the phone's
+        // own clock here. One that ended while the app was closed keeps 0.
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val wall = System.currentTimeMillis()
+                val phone = SystemClock.elapsedRealtime()
+                timers.value.filter { it.endAt != null && it.endAtElapsed == null }.forEach { timer ->
+                    val left = (timer.endAt!! - wall).coerceAtLeast(0L)
+                    timerStore.upsert(timer.copy(endAtElapsed = phone + left))
+                }
+            }
+        }
         // The app's only clock. Every tab reads it: the clock face and the next alarm countdown
         // take the minute, and a running timer or stopwatch takes the fast value.
         viewModelScope.launch {
             while (isActive) {
-                val clock = System.currentTimeMillis()
+                val wall = System.currentTimeMillis()
+                val clock = SystemClock.elapsedRealtime()
                 val running = timers.value.filter { it.running }
                 running.filter { it.remaining(clock) == 0L }.forEach(::markTimerDone)
                 // It moves on while any timer runs, so the last tick shows "Time's up".
                 if (running.isNotEmpty()) _now.value = clock
                 // A StateFlow drops the same value, so this only reaches the screens on a new minute.
-                _minuteNow.value = minuteOf(clock)
+                _minuteNow.value = minuteOf(wall)
                 if (_stopwatch.value.running) {
                     _stopwatch.update { it.copy(elapsedMillis = stopwatchElapsed()) }
                 }
@@ -285,7 +305,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                     when {
                         _stopwatch.value.running -> 33
                         running.isNotEmpty() -> 200
-                        else -> 1_000L - clock % 1_000L
+                        else -> 1_000L - wall % 1_000L
                     },
                 )
             }

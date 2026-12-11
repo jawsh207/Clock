@@ -11,7 +11,7 @@ class TimerTest {
 
     @Test
     fun runningTimerCountsDownToItsEnd() {
-        val timer = Timer(id = 1, totalMillis = 60_000, endAt = 60_000)
+        val timer = Timer(id = 1, totalMillis = 60_000, endAtElapsed = 60_000)
         assertTrue(timer.running)
         assertEquals(60_000L, timer.remaining(0))
         assertEquals(1L, timer.remaining(59_999))
@@ -19,8 +19,16 @@ class TimerTest {
     }
 
     @Test
+    fun aChangedWallClockDoesNotMoveARunningTimer() {
+        // The wall clock says the end has passed, but the phone's own clock is the one that counts.
+        val timer = Timer(id = 1, totalMillis = 60_000, endAt = 5_000, endAtElapsed = 60_000)
+        assertEquals(30_000L, timer.remaining(30_000))
+        assertFalse(timer.done(30_000))
+    }
+
+    @Test
     fun passedEndNeverGivesLessThanZero() {
-        val timer = Timer(id = 1, totalMillis = 60_000, endAt = 60_000)
+        val timer = Timer(id = 1, totalMillis = 60_000, endAtElapsed = 60_000)
         assertEquals(0L, timer.remaining(70_000))
         assertTrue(timer.done(70_000))
         assertFalse(timer.done(50_000))
@@ -37,7 +45,7 @@ class TimerTest {
     @Test
     fun aTimerWithNoTimeLeftIsDone() {
         assertTrue(Timer(id = 1, totalMillis = 60_000, remainingMillis = 0).done(0))
-        assertTrue(Timer(id = 1, totalMillis = 60_000, endAt = 5_000).done(5_000))
+        assertTrue(Timer(id = 1, totalMillis = 60_000, endAtElapsed = 5_000).done(5_000))
     }
 }
 
@@ -47,7 +55,13 @@ class TimerStoreJsonTest {
     @Test
     fun runningAndPausedTimersSurviveARoundTrip() {
         val timers = listOf(
-            Timer(id = 7, label = "Egg", totalMillis = 420_000, endAt = 1_700_000_000_000),
+            Timer(
+                id = 7,
+                label = "Egg",
+                totalMillis = 420_000,
+                endAt = 1_700_000_000_000,
+                endAtElapsed = 1_200_000,
+            ),
             Timer(id = 8, label = "Hair dye", totalMillis = 2_400_000, remainingMillis = 1_200_000),
             Timer(id = 9, totalMillis = 3_600_000, endAt = 1_700_000_000_000, remainingMillis = 0),
         )
@@ -56,10 +70,17 @@ class TimerStoreJsonTest {
 
     @Test
     fun aRunningTimerComesBackRunning() {
-        val timer = Timer(id = 7, label = "Egg", totalMillis = 420_000, endAt = 1_700_000_000_000)
+        val timer = Timer(
+            id = 7,
+            label = "Egg",
+            totalMillis = 420_000,
+            endAt = 1_700_000_000_000,
+            endAtElapsed = 1_200_000,
+        )
         val back = decodeTimers(encodeTimers(listOf(timer))).single()
         assertTrue(back.running)
         assertEquals(1_700_000_000_000L, back.endAt)
+        assertEquals(1_200_000L, back.endAtElapsed)
         assertEquals("Egg", back.label)
     }
 

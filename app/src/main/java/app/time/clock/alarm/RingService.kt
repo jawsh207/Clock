@@ -18,6 +18,10 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import app.time.clock.data.Settings
+import app.time.clock.data.SettingsStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 private const val TAG = "Ring"
 
@@ -39,26 +43,51 @@ class RingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_START) begin(intent)
+        val request = intent ?: return START_NOT_STICKY
+        when (request.action) {
+            // The system's own alarm ends here: no receiver sits between it and the sound.
+            ACTION_RING -> {
+                // A repeating alarm goes back for its next day at once, so nothing later can lose it.
+                Alarms.fromIntent(request)?.let { Alarms.keepNext(this, it) }
+                val saved = settings()
+                begin(request, saved.silenceAfterMinutes, saved.fullScreenAlerts)
+            }
+
+            // An alarm or timer set by an older version rings through the receiver.
+            ACTION_START -> {
+                val ring = request.getParcelableExtra(EXTRA_RING, Intent::class.java)
+                if (ring == null) {
+                    end()
+                } else {
+                    begin(
+                        ring,
+                        request.getIntExtra(EXTRA_SILENCE, 0),
+                        request.getBooleanExtra(EXTRA_FULL_SCREEN, true),
+                    )
+                }
+            }
+        }
         return START_NOT_STICKY
     }
 
+    /** The saved settings, or the defaults when they cannot be read in time. */
+    private fun settings(): Settings = runCatching {
+        runBlocking { withTimeout(1_000L) { SettingsStore.get(this@RingService).settings.first() } }
+    }.getOrDefault(Settings())
+
     /** Starts one ring, and takes over from an older one. */
-    private fun begin(intent: Intent) {
-        val ring = intent.getParcelableExtra(EXTRA_RING, Intent::class.java) ?: return end()
+    private fun begin(ring: Intent, silenceMinutes: Int, fullScreen: Boolean) {
         if (Alarms.fromIntent(ring) == null && Timers.ringingTimer(ring) == null) return end()
-        val fullScreen = intent.getBooleanExtra(EXTRA_FULL_SCREEN, true)
         // The app may have been closed since the alarm was set, so its channels are made here.
         Notifications.createChannels(this)
         val note = RingAlert.build(this, ring, fullScreen) ?: return end()
         stopSound()
         // The note must be up within a few seconds of the start, so it goes first.
         startForeground(ALERT_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        holdAwake(intent.getIntExtra(EXTRA_SILENCE, 0))
+        holdAwake()
         startSound(ring)
         if (fullScreen) openScreen(ring)
-        val minutes = intent.getIntExtra(EXTRA_SILENCE, 0)
-        if (minutes > 0) main.postDelayed(silence, minutes * 60_000L)
+        if (silenceMinutes > 0) main.postDelayed(silence, silenceMinutes * 60_000L)
     }
 
     /**
@@ -96,13 +125,16 @@ class RingService : Service() {
         }
     }
 
-    /** Keeps the phone awake while the ring runs, so the sound and the timer are not cut. */
-    private fun holdAwake(minutes: Int) {
+    /**
+     * Keeps the phone awake until the ring ends, so the sound is not cut. The lock goes when the
+     * ring goes, and the system takes it back if the app is stopped.
+     */
+    private fun holdAwake() {
         val manager = getSystemService(PowerManager::class.java) ?: return
         wakeLock = runCatching {
             manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Clock:ring").apply {
                 setReferenceCounted(false)
-                acquire((minutes.coerceAtLeast(1) + 1) * 60_000L)
+                acquire()
             }
         }.onFailure { Log.w(TAG, "Could not hold the phone awake", it) }.getOrNull()
     }
@@ -131,6 +163,9 @@ class RingService : Service() {
     }
 
     companion object {
+
+        /** The system's own alarm. It carries the alarm or the timer, like a ring intent. */
+        internal const val ACTION_RING = "app.time.clock.action.RING"
 
         private const val ACTION_START = "app.time.clock.action.RING_START"
         private const val EXTRA_RING = "app.time.clock.extra.RING"

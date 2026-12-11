@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
@@ -38,30 +39,63 @@ object Timers {
 
     /** Sets the end of [timer], which must be running. */
     fun schedule(context: Context, timer: Timer) {
-        val endAt = timer.endAt ?: return
+        val endAt = endOnPhoneClock(timer) ?: return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val operation = ring(context, timer)
-        runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endAt, operation) }
+        // The phone's own clock keeps counting while the wall clock is changed, so a countdown
+        // keeps its length when the user sets the time or the time zone.
+        runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, endAt, operation) }
             .onFailure { Notifications.refused(context, R.string.timer_not_set, it) }
+    }
+
+    /**
+     * The end of [timer] on the phone's own clock. A timer saved by an older version knows only
+     * its wall-clock end, so its end is worked out here.
+     */
+    private fun endOnPhoneClock(timer: Timer): Long? {
+        timer.endAtElapsed?.let { return it }
+        val end = timer.endAt ?: return null
+        val left = end - System.currentTimeMillis()
+        return if (left > 0L) SystemClock.elapsedRealtime() + left else null
     }
 
     /** Removes [timer]'s pending end, and any notification it left. */
     fun cancel(context: Context, timer: Timer) {
-        context.getSystemService(AlarmManager::class.java)?.cancel(ring(context, timer))
+        val manager = context.getSystemService(AlarmManager::class.java)
+        manager?.cancel(ring(context, timer))
+        // A timer set by an older version still holds a receiver intent. Clear that too.
+        manager?.cancel(legacyRing(context, timer))
         runCatching { NotificationManagerCompat.from(context).cancel(notificationId(timer.id)) }
     }
 
     /**
-     * Puts the running timers back in the system alarm, after a reboot or a clock change.
-     * A timer whose end passed while the phone was off is marked done.
+     * Puts the running timers back in the system alarm, after a reboot or a clock change. The
+     * phone's own clock starts again at a reboot, so after one the end is worked out from the
+     * wall clock. A timer whose end passed while the phone was off is marked done.
      */
-    suspend fun rescheduleAll(context: Context) {
+    suspend fun rescheduleAll(context: Context, afterReboot: Boolean) {
         runCatching {
             val store = TimerStore.get(context)
+            val wall = System.currentTimeMillis()
+            val phone = SystemClock.elapsedRealtime()
             store.timers.first().forEach { timer ->
+                if (timer.endAt == null && timer.endAtElapsed == null) return@forEach
+                val endElapsed = timer.endAtElapsed
+                val left = if (afterReboot || endElapsed == null) {
+                    (timer.endAt ?: 0L) - wall
+                } else {
+                    endElapsed - phone
+                }
                 when {
-                    timer.running && timer.remaining(System.currentTimeMillis()) > 0L -> schedule(context, timer)
-                    timer.running -> store.upsert(timer.copy(endAt = null, remainingMillis = 0L))
+                    left > 0L -> {
+                        val fixed = timer.copy(endAt = wall + left, endAtElapsed = phone + left)
+                        if (fixed != timer) store.upsert(fixed)
+                        schedule(context, fixed)
+                    }
+
+                    else -> store.upsert(
+                        timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L),
+                    )
                 }
             }
         }.onFailure { Log.w(TAG, "Could not read the stored timers", it) }
@@ -81,16 +115,26 @@ object Timers {
         )
     }
 
-    /** Rings [timer] through the receiver, which posts the fallback note and opens the ring screen. */
-    private fun ring(context: Context, timer: Timer): PendingIntent = PendingIntent.getBroadcast(
+    /** Rings [timer] through RingService, which plays the sound and posts the note. */
+    private fun ring(context: Context, timer: Timer): PendingIntent = PendingIntent.getForegroundService(
         context,
         0,
-        Intent(context, RingReceiver::class.java)
-            .setAction(ACTION_RING)
+        Intent(context, RingService::class.java)
+            .setAction(RingService.ACTION_RING)
             // A different address per timer, so one timer never replaces another's end.
             .setData(Uri.parse("clock://timer/${timer.id}"))
             .putExtra(EXTRA_ID, timer.id)
             .putExtra(EXTRA_LABEL, timer.label),
+        RING_FLAGS,
+    )
+
+    /** The receiver intent of an older version, kept only so its timers can be cancelled. */
+    private fun legacyRing(context: Context, timer: Timer): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, RingReceiver::class.java)
+            .setAction(ACTION_RING)
+            .setData(Uri.parse("clock://timer/${timer.id}")),
         RING_FLAGS,
     )
 }

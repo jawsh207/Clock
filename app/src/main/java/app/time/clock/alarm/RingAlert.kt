@@ -98,7 +98,11 @@ object RingAlert {
         cancel(context)
         when {
             timer != null -> {
-                runCatching { TimerStore.get(context).upsert(timer.copy(endAt = null, remainingMillis = 0L)) }
+                runCatching {
+                    TimerStore.get(context).upsert(
+                        timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L),
+                    )
+                }
                     .onFailure { Log.w(TAG, "Could not mark the timer done", it) }
                 Timers.cancel(context, timer)
             }
@@ -135,8 +139,8 @@ object RingAlert {
 }
 
 /**
- * The system's alarm and timer ends come here. It hands the ring to RingService, so the sound
- * starts even when the phone blocks the ring screen. The note's buttons come here too.
+ * Carries the note's buttons. An alarm or a timer now goes straight to RingService, but one set
+ * by an older version still rings through here, so this branch stays.
  */
 class RingReceiver : BroadcastReceiver() {
 

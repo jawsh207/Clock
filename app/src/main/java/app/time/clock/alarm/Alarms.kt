@@ -90,8 +90,11 @@ object Alarms {
     /** Removes [alarm]'s pending ring, and any snooze of it. */
     fun cancel(context: Context, alarm: Alarm) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        manager.cancel(ring(context, alarm, "clock://alarm/${alarm.id}"))
-        manager.cancel(ring(context, alarm, "clock://snooze/${alarm.id}"))
+        listOf("clock://alarm/${alarm.id}", "clock://snooze/${alarm.id}").forEach { address ->
+            manager.cancel(ring(context, alarm, address))
+            // An alarm set by an older version still holds a receiver intent. Clear that too.
+            manager.cancel(legacyRing(context, address))
+        }
     }
 
     /** Rings [alarm] again in [minutes], without touching its own next time. */
@@ -137,15 +140,16 @@ object Alarms {
     )
 
     private fun ring(context: Context, alarm: Alarm, address: String): PendingIntent =
-        PendingIntent.getBroadcast(context, 0, ringIntent(context, alarm, address), RING_FLAGS)
+        PendingIntent.getForegroundService(context, 0, ringIntent(context, alarm, address), RING_FLAGS)
 
     /**
-     * The intent that rings [alarm] at [address]. It goes to the receiver, which posts the fallback
-     * note and opens the ring screen, so a blocked screen still rings.
+     * The intent that rings [alarm] at [address]. It goes to RingService itself, as the system's
+     * own clock app does: the hop through a receiver can be lost when the phone is short of memory,
+     * and then the alarm does not ring.
      */
     private fun ringIntent(context: Context, alarm: Alarm, address: String): Intent =
-        Intent(context, RingReceiver::class.java).apply {
-            action = ACTION_RING
+        Intent(context, RingService::class.java).apply {
+            action = RingService.ACTION_RING
             // A different address per alarm, so one alarm never replaces another's ring.
             data = Uri.parse(address)
             putExtra(EXTRA_ID, alarm.id)
@@ -157,6 +161,17 @@ object Alarms {
             putExtra(EXTRA_SNOOZE, alarm.snooze)
             alarm.sound?.let { putExtra(EXTRA_SOUND, it) }
         }
+
+    /** The receiver intent of an older version, kept only so its alarms can be cancelled. */
+    private fun legacyRing(context: Context, address: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, RingReceiver::class.java)
+                .setAction(ACTION_RING)
+                .setData(Uri.parse(address)),
+            RING_FLAGS,
+        )
 }
 
 /**
@@ -176,7 +191,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 runBlocking {
                     Alarms.rescheduleAll(context)
-                    Timers.rescheduleAll(context)
+                    Timers.rescheduleAll(context, afterReboot = action == Intent.ACTION_BOOT_COMPLETED)
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not put the alarms and timers back", error)

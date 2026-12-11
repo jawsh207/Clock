@@ -4,20 +4,23 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * One countdown. While it runs, [endAt] is the wall-clock time it finishes, so it keeps going
- * after the app closes. While it is paused, [endAt] is null and [remainingMillis] holds the time left.
+ * One countdown. While it runs, [endAtElapsed] is the moment it finishes on the phone's own clock,
+ * so a change to the wall clock does not move it. [endAt] is that same moment in wall-clock time,
+ * which puts the timer back after a reboot, when the phone's own clock starts again at 0.
+ * While it is paused, both are null and [remainingMillis] holds the time left.
  */
 data class Timer(
     val id: Long,
     val label: String = "",
     val totalMillis: Long,
     val endAt: Long? = null,
+    val endAtElapsed: Long? = null,
     val remainingMillis: Long = 0L,
 ) {
-    val running: Boolean get() = endAt != null
+    val running: Boolean get() = endAtElapsed != null
 
-    /** Milliseconds left at [now]. A running timer that has passed its end shows 0. */
-    fun remaining(now: Long): Long = endAt?.let { (it - now).coerceAtLeast(0L) } ?: remainingMillis
+    /** Milliseconds left at [now], on the phone's own clock. A passed end shows 0. */
+    fun remaining(now: Long): Long = endAtElapsed?.let { (it - now).coerceAtLeast(0L) } ?: remainingMillis
 
     /** True when the countdown has reached 0 and is still in the list. */
     fun done(now: Long): Boolean = remaining(now) == 0L
@@ -28,6 +31,7 @@ fun Timer.toJson(): JSONObject = JSONObject().apply {
     put("label", label)
     put("total", totalMillis)
     endAt?.let { put("endAt", it) }
+    endAtElapsed?.let { put("endAtElapsed", it) }
     put("remaining", remainingMillis)
 }
 
@@ -36,6 +40,7 @@ fun timerFromJson(json: JSONObject): Timer = Timer(
     label = json.optString("label"),
     totalMillis = json.optLong("total"),
     endAt = if (json.has("endAt")) json.optLong("endAt") else null,
+    endAtElapsed = if (json.has("endAtElapsed")) json.optLong("endAtElapsed") else null,
     remainingMillis = json.optLong("remaining"),
 )
 
