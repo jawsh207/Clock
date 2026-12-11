@@ -138,7 +138,8 @@ If notifications are turned off, the note cannot show. Only the log holds the er
 - [ ] Each timer result says what it is doing: **Running**, **Paused**, **Time's up** or **Saved**.
       Each alarm result says **On** or **Off**.
 - [ ] Tap a timer in the list. The app opens the Timer tab, scrolls to that timer and rings it.
-      The ring goes after about 3 seconds.
+      The ring stays until the card is on screen, then goes about 2 seconds later.
+- [ ] Tap a timer that sits low in a long list. The app scrolls to it before the ring goes.
 - [ ] Tap an alarm in the list. The app opens the Alarm tab and rings that alarm.
 - [ ] Type text that matches nothing. The screen shows the empty message.
 - [ ] The clear button empties the field. The back arrow returns to the tabs.

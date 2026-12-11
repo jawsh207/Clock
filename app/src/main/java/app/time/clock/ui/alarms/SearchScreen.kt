@@ -51,18 +51,24 @@ import app.time.clock.ui.components.segmentShape
 import app.time.clock.ui.theme.searchBar
 import app.time.clock.util.TimeText
 
-/** How a timer reads in the results. */
-private enum class TimerState { Running, Paused, Done, Saved }
-
-/** One result: an alarm, or a timer that is set or saved. */
+/**
+ * One result: an alarm, or a timer that is set or saved. [landing] is the tab and card that show
+ * it, and [state] is the words for what it is doing, such as "Running".
+ */
 private sealed interface Found {
-    data class OfAlarm(val alarm: Alarm) : Found
-    /** A timer, with the tab and card that show it. */
+    val landing: Landing
+    val state: Int
+
+    data class OfAlarm(val alarm: Alarm) : Found {
+        override val landing get() = Landing.OnAlarm(alarm.id)
+        override val state get() = if (alarm.enabled) R.string.state_on else R.string.state_off
+    }
+
     data class OfTimer(
         val label: String,
         val totalMillis: Long,
-        val state: TimerState,
-        val landing: Landing,
+        override val landing: Landing,
+        override val state: Int,
     ) : Found
 }
 
@@ -95,18 +101,18 @@ fun SearchScreen(
             }.map { Found.OfAlarm(it) }
             val foundTimers = timers.filter { matches(it.label, it.totalMillis, text) }.map { timer ->
                 Found.OfTimer(
-                    label = timer.label,
-                    totalMillis = timer.totalMillis,
-                    state = when {
-                        timer.running -> TimerState.Running
-                        timer.remainingMillis == 0L -> TimerState.Done
-                        else -> TimerState.Paused
+                    timer.label,
+                    timer.totalMillis,
+                    Landing.OnTimer(timer.id),
+                    when {
+                        timer.running -> R.string.state_running
+                        timer.remainingMillis == 0L -> R.string.timer_done_title
+                        else -> R.string.state_paused
                     },
-                    landing = Landing.OnTimer(timer.id),
                 )
             }
             val foundPresets = presets.filter { matches(it.label, it.totalMillis, text) }.map { preset ->
-                Found.OfTimer(preset.label, preset.totalMillis, TimerState.Saved, Landing.OnPreset(preset))
+                Found.OfTimer(preset.label, preset.totalMillis, Landing.OnPreset(preset), R.string.state_saved)
             }
             foundAlarms + foundTimers + foundPresets
         }
@@ -164,12 +170,7 @@ fun SearchScreen(
                             found = found,
                             use24 = use24,
                             shape = segmentShape(index, results.size),
-                            onClick = {
-                                when (found) {
-                                    is Found.OfAlarm -> onLand(Landing.OnAlarm(found.alarm.id))
-                                    is Found.OfTimer -> onLand(found.landing)
-                                }
-                            },
+                            onClick = { onLand(found.landing) },
                         )
                         Spacer(Modifier.height(SEGMENT_GAP))
                     }
@@ -185,19 +186,6 @@ fun SearchScreen(
  */
 @Composable
 private fun ResultRow(found: Found, use24: Boolean, shape: Shape, onClick: () -> Unit) {
-    val state = when (found) {
-        is Found.OfAlarm -> stringResource(
-            if (found.alarm.enabled) R.string.state_on else R.string.state_off,
-        )
-        is Found.OfTimer -> stringResource(
-            when (found.state) {
-                TimerState.Running -> R.string.state_running
-                TimerState.Paused -> R.string.state_paused
-                TimerState.Done -> R.string.timer_done_title
-                TimerState.Saved -> R.string.state_saved
-            },
-        )
-    }
     Surface(
         onClick = onClick,
         shape = shape,
@@ -236,7 +224,7 @@ private fun ResultRow(found: Found, use24: Boolean, shape: Shape, onClick: () ->
                 }
             }
             Text(
-                state,
+                stringResource(found.state),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
