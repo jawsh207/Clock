@@ -20,12 +20,16 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
-
+      # The runner already has the Android SDK. The old setup action is not used: it asks for a
+      # package named "tools", and Google no longer offers that package.
       # AGP 9.1 needs the Android 17 platform, which the runner does not have yet.
       - name: Install the build platform
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(command -v sdkmanager || ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" \
+            || "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
 
       - name: Put the release key in place
         env:
