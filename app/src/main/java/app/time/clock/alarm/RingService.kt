@@ -271,11 +271,22 @@ class RingService : Service() {
     private fun afterSilence() {
         val ring = current ?: return end()
         stopSound()
+        // The ring is over, so its screen must not stay on for the rest of the night.
+        closeScreen(ring)
         val alarm = Alarms.fromIntent(ring)
         if (alarm == null) return end()
         Alarms.noteMissed(this, alarm)
         RingAlert.showSilenced(this, ring, silenceMinutes)
         end()
+    }
+
+    /**
+     * Tells the ring screen of [ring] to close. The address in the message is the ring's own, so a
+     * newer ring keeps its screen.
+     */
+    private fun closeScreen(ring: Intent) {
+        val intent = Intent(RingAlert.ACTION_SILENCED).setData(ring.data).setPackage(packageName)
+        runCatching { sendBroadcast(intent) }
     }
 
     /** Ends the ring for good: the sound goes and the note with it. */
@@ -284,6 +295,7 @@ class RingService : Service() {
     }
 
     override fun onDestroy() {
+        current?.let(::closeScreen)
         stopSound()
         stopForeground(STOP_FOREGROUND_REMOVE)
         runCatching { RingAlert.remove(this) }

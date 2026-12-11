@@ -12,6 +12,7 @@ import app.time.clock.MainActivity
 import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
+import app.time.clock.data.dataMoved
 import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -230,6 +231,10 @@ class BootReceiver : BroadcastReceiver() {
         if (!boot && action != Intent.ACTION_TIME_CHANGED && action != Intent.ACTION_TIMEZONE_CHANGED) {
             return
         }
+        // Before the first unlock the old data may still be on storage the phone cannot read, so
+        // there is nothing to put back yet. The unlock sends BOOT_COMPLETED again, and that pass
+        // does the work, with the data moved and readable.
+        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED && !dataMoved(context)) return
         val pending = goAsync()
         Thread {
             try {

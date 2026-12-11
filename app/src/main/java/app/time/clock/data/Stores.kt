@@ -1,11 +1,14 @@
 package app.time.clock.data
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
@@ -21,8 +24,8 @@ private const val STORE = "clock"
 
 /**
  * The app's saved data. It lives on the phone's storage that can be read before the first unlock,
- * so an alarm or a timer still rings after a reboot. What the older version saved is moved here
- * once, so nothing is lost.
+ * so an alarm or a timer still rings after a reboot. What the older version saved is copied here
+ * once, and only when the copy is whole: a half copy must never replace real alarms and timers.
  */
 private object ClockData {
 
@@ -34,29 +37,96 @@ private object ClockData {
     }
 
     private fun create(context: Context): DataStore<Preferences> {
-        val app = context.applicationContext
-        val device = app.createDeviceProtectedStorageContext()
-        moveToDeviceStorage(app, device)
+        moveToDeviceStorage(context)
         return PreferenceDataStoreFactory.create(
+            // A damaged file must not stop the app from opening. It starts empty, and the log says so.
+            corruptionHandler = ReplaceFileCorruptionHandler { error ->
+                Log.w("ClockData", "The saved data was damaged, so it starts empty", error)
+                emptyPreferences()
+            },
             scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
-            produceFile = { dataFile(device) },
+            produceFile = { dataFile(context, device = true) },
         )
     }
 
-    /** Copies what the older version saved, so no alarm and no timer is lost by the move. */
-    private fun moveToDeviceStorage(app: Context, device: Context) {
-        val target = dataFile(device)
-        val source = dataFile(app)
-        if (target.exists() || !source.exists()) return
+    /**
+     * Copies what the older version saved, so no alarm and no timer is lost by the move. A marker
+     * says the move is done, so it runs once. A locked phone cannot read the old file yet, and
+     * then no marker is written: the next start tries again.
+     */
+    private fun moveToDeviceStorage(context: Context) {
+        val marker = markerFile(context)
+        if (marker.exists()) return
+        val source = dataFile(context, device = false)
+        val target = dataFile(context, device = true)
+        // The two storages could not be told apart. Leave the file alone, and try again later.
+        if (source.absolutePath == target.absolutePath) return
+        if (source.exists()) {
+            // A device copy that is already newer than the old one is the one in use. Copying the
+            // old file over it would throw away what the user has done since.
+            val newer = target.exists() && target.lastModified() >= source.lastModified()
+            if (!newer) {
+                val copied = runCatching { copyWhole(source, target) }.getOrDefault(false)
+                if (!copied) return
+            }
+        }
+        // No old file means a fresh start, and the device copy is the one to keep.
         runCatching {
-            target.parentFile?.mkdirs()
-            source.copyTo(target, overwrite = false)
+            marker.parentFile?.mkdirs()
+            marker.createNewFile()
         }
     }
 
-    private fun dataFile(context: Context): File =
-        File(File(context.filesDir, "datastore"), "$STORE.preferences_pb")
+    /**
+     * Copies [source] to [target] in one step: the file is written beside it, checked against the
+     * original, and only then renamed. A partial copy never takes the target's place.
+     */
+    private fun copyWhole(source: File, target: File): Boolean {
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        runCatching { temp.delete() }
+        source.copyTo(temp, overwrite = true)
+        val same = source.length() == temp.length() &&
+            runCatching { source.readBytes().contentEquals(temp.readBytes()) }.getOrDefault(false)
+        if (!same) {
+            runCatching { temp.delete() }
+            return false
+        }
+        val renamed = temp.renameTo(target)
+        if (!renamed) runCatching { temp.delete() }
+        return renamed
+    }
+
+    /** The saved file, on the storage the phone reads at once or only after the first unlock. */
+    private fun dataFile(context: Context, device: Boolean): File {
+        val deviceDir = context.createDeviceProtectedStorageContext().filesDir
+        val files = when {
+            device -> deviceDir
+            // Before the first unlock the phone hands out the device storage. The old file sits
+            // on the same path in the credential storage, which Android keeps in its own root.
+            context.isDeviceProtectedStorage ->
+                File(deviceDir.absolutePath.replace("/user_de/", "/user/"))
+
+            else -> context.filesDir
+        }
+        return File(File(files, "datastore"), "$STORE.preferences_pb")
+    }
+
+    /** Says the move is done. It is only written after a whole copy, or on a fresh start. */
+    private fun markerFile(context: Context): File {
+        val base = context.createDeviceProtectedStorageContext()
+        return File(File(base.filesDir, "datastore"), "$STORE.moved")
+    }
+
+    /** True when the saved data is already where the phone reads it before the first unlock. */
+    fun moved(context: Context): Boolean = runCatching { markerFile(context).exists() }.getOrDefault(false)
 }
+
+/**
+ * True when the saved data is already where the phone reads it before the first unlock. A phone
+ * that has just been updated says false until the app starts once.
+ */
+internal fun dataMoved(context: Context): Boolean = ClockData.moved(context)
 
 /** The app's preferences, on the storage the phone can read before the first unlock. */
 private val Context.clockData: DataStore<Preferences> get() = ClockData.get(this)

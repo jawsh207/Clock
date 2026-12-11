@@ -2,8 +2,10 @@ package app.time.clock.alarm
 
 import android.app.ActivityOptions
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import app.time.clock.R
 import app.time.clock.data.Alarm
@@ -78,11 +81,29 @@ class RingActivity : ComponentActivity() {
     /** Work that must finish after the screen closes: saving the alarm, or setting the snooze. */
     private val afterClose = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Closes this screen when its own ring is over, so a ring that has gone quiet does not keep the
+     * screen on. The message names the ring, so the screen of a newer ring stays.
+     */
+    private val silenced = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, message: Intent) {
+            if (message.data != this@RingActivity.intent.data) return
+            finish()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         alarm = Alarms.fromIntent(intent)
         timer = Timers.ringingTimer(intent)
         if (alarm == null && timer == null) return finish()
+        // The ring service says when the ring is over, so the screen can close then.
+        ContextCompat.registerReceiver(
+            this,
+            silenced,
+            IntentFilter(RingAlert.ACTION_SILENCED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // Back must not leave the ring going with no way out, and must not drop it: it dismisses.
         onBackPressedDispatcher.addCallback(this) { dismiss() }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -144,6 +165,11 @@ class RingActivity : ComponentActivity() {
                 .onFailure { Log.w(TAG, "Could not set the snooze", it) }
         }
         finish()
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(silenced) }
+        super.onDestroy()
     }
 
     /** A second alarm or timer that rings now takes over this screen. */

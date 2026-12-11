@@ -43,6 +43,9 @@ object RingAlert {
     const val ACTION_DISMISS = "app.time.clock.action.RING_DISMISS"
     const val ACTION_SNOOZE = "app.time.clock.action.RING_SNOOZE"
 
+    /** Says the ring is over, so its screen can close and stop keeping the phone awake. */
+    const val ACTION_SILENCED = "app.time.clock.action.RING_SILENCED"
+
     /** True for the note's buttons: they carry the same alarm or timer as a ring. */
     fun handles(action: String?): Boolean = action == ACTION_DISMISS || action == ACTION_SNOOZE
 
