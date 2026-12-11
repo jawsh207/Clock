@@ -117,9 +117,7 @@
     <string name="settings_snooze">Snooze length</string>
     <string name="settings_silence">Silence after</string>
     <string name="settings_time_format">Time format</string>
-    <string name="settings_full_screen">Full screen notifications</string>
-    <string name="settings_full_screen_body">Open a ringing alarm or timer over other apps and the lock screen.</string>
-    <string name="settings_full_screen_allow">Allow full screen notifications</string>
+    <string name="settings_full_screen_allow">Allow full screen alarms</string>
     <string name="settings_full_screen_allow_body">The phone does not let this app open a screen for a ring yet. Tap to allow it.</string>
     <string name="settings_crescendo">Gradual alarm volume</string>
     <string name="settings_crescendo_body">Start the ring quiet and grow it to full volume over 30 seconds.</string>

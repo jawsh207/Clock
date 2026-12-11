@@ -105,7 +105,7 @@ class RingService : Service() {
                 // A repeating alarm goes back for its next day at once, so nothing later can lose it.
                 Alarms.fromIntent(request)?.let { Alarms.keepNext(this, it) }
                 val saved = settings()
-                begin(request, saved.silenceAfterMinutes, saved.fullScreenAlerts, saved.crescendo)
+                begin(request, saved.silenceAfterMinutes, saved.crescendo)
             }
 
             // An alarm or timer set by an older version rings through the receiver.
@@ -117,7 +117,6 @@ class RingService : Service() {
                     begin(
                         ring,
                         request.getIntExtra(EXTRA_SILENCE, 0),
-                        request.getBooleanExtra(EXTRA_FULL_SCREEN, true),
                         request.getBooleanExtra(EXTRA_CRESCENDO, true),
                     )
                 }
@@ -136,11 +135,11 @@ class RingService : Service() {
     }.getOrDefault(Settings())
 
     /** Starts one ring, and takes over from an older one. */
-    private fun begin(ring: Intent, silenceMinutes: Int, fullScreen: Boolean, crescendoOn: Boolean) {
+    private fun begin(ring: Intent, silenceMinutes: Int, crescendoOn: Boolean) {
         if (Alarms.fromIntent(ring) == null && Timers.ringingTimer(ring) == null) return end()
         // The app may have been closed since the alarm was set, so its channels are made here.
         Notifications.createChannels(this)
-        val note = RingAlert.build(this, ring, fullScreen) ?: return end()
+        val note = RingAlert.build(this, ring) ?: return end()
         stopSound()
         current = ring
         this.silenceMinutes = silenceMinutes
@@ -149,17 +148,7 @@ class RingService : Service() {
         holdAwake()
         takeFocus()
         startSound(ring, crescendoOn)
-        if (fullScreen) openScreen(ring)
         if (silenceMinutes > 0) main.postDelayed(silence, silenceMinutes * 60_000L)
-    }
-
-    /**
-     * Asks for the ring screen. The phone may refuse to bring a screen up from the background,
-     * and then the note is the whole ring. This is a request, never a requirement.
-     */
-    private fun openScreen(ring: Intent) {
-        runCatching { ringScreenIntent(this, ringScreen(this, ring)).send() }
-            .onFailure { Log.w(TAG, "Could not open the ring screen", it) }
     }
 
     /**
@@ -312,16 +301,14 @@ class RingService : Service() {
         private const val ACTION_START = "app.time.clock.action.RING_START"
         private const val EXTRA_RING = "app.time.clock.extra.RING"
         private const val EXTRA_SILENCE = "app.time.clock.extra.SILENCE"
-        private const val EXTRA_FULL_SCREEN = "app.time.clock.extra.FULL_SCREEN"
         private const val EXTRA_CRESCENDO = "app.time.clock.extra.CRESCENDO"
 
-        /** Starts a ring: the sound, the buzz, the note, and the ring screen when the phone allows it. */
+        /** Starts a ring: the sound, the buzz, and the note that asks for the ring screen. */
         fun start(context: Context, ring: Intent, settings: Settings) {
             val intent = Intent(context, RingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_RING, ring)
                 .putExtra(EXTRA_SILENCE, settings.silenceAfterMinutes)
-                .putExtra(EXTRA_FULL_SCREEN, settings.fullScreenAlerts)
                 .putExtra(EXTRA_CRESCENDO, settings.crescendo)
             // An exact alarm may start a foreground service from the background.
             runCatching { context.startForegroundService(intent) }

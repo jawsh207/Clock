@@ -54,11 +54,12 @@ object RingAlert {
     }.getOrDefault(false)
 
     /**
-     * The note for the alarm or timer in [ring], or null when it holds neither. It goes over other
-     * apps, and the phone opens the ring screen from it only when [fullScreen] is true and when the
-     * user allowed full screen notes for this app.
+     * The note for the alarm or timer in [ring], or null when it holds neither. It asks for the
+     * ring screen. The phone opens that screen when it is locked or its screen is off, and it
+     * keeps the small card when the phone is in use. The note stays quiet, because its channel has
+     * no sound and no buzz, and RingService makes the sound.
      */
-    fun build(context: Context, ring: Intent, fullScreen: Boolean): Notification? {
+    fun build(context: Context, ring: Intent): Notification? {
         val alarm = Alarms.fromIntent(ring)
         val timer = Timers.ringingTimer(ring)
         if (alarm == null && timer == null) return null
@@ -79,10 +80,14 @@ object RingAlert {
             // Only the buttons stop the ring: a touch on the note must never end it.
             .setOngoing(true)
             .setAutoCancel(false)
-            // The sound comes from RingService, so the note must stay quiet.
-            .setSilent(true)
             .setContentIntent(open)
-        if (fullScreen && canUseFullScreen(context)) builder.setFullScreenIntent(open, true)
+        // Do not mark the note silent, as an older version did. Android 16 will not open the ring
+        // screen from a silent note, so the phone showed the small card instead. The channel is
+        // already quiet, so the note makes no sound of its own.
+        // The phone decides when to use it: the lock screen or a dark screen gets the full screen,
+        // and a phone in use gets the small card. A phone that has not allowed full screen notes
+        // shows the card in both cases.
+        builder.setFullScreenIntent(open, true)
         if (alarm?.snooze == true) {
             builder.addAction(0, context.getString(R.string.snooze), button(context, ring, ACTION_SNOOZE))
         }

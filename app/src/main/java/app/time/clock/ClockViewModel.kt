@@ -118,10 +118,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setTimeFormat(format) }
     }
 
-    fun setFullScreenAlerts(on: Boolean) {
-        viewModelScope.launch { settingsStore.setFullScreenAlerts(on) }
-    }
-
     fun setCrescendo(on: Boolean) {
         viewModelScope.launch { settingsStore.setCrescendo(on) }
     }

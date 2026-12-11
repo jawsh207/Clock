@@ -205,7 +205,10 @@ internal fun ringScreenIntent(context: Context, intent: Intent): PendingIntent {
 
 /** The ring as a screen: the activity reads the same ring as the receiver that started it. */
 internal fun ringScreen(context: Context, ring: Intent): Intent =
-    Intent(ring).setClass(context, RingActivity::class.java)
+    Intent(ring)
+        .setClass(context, RingActivity::class.java)
+        // The screen comes from a note or from the ring service, never from a touch of the user.
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
 
 /** The ringing screen for an alarm: the time, the label, Snooze and Dismiss. */
 @Composable

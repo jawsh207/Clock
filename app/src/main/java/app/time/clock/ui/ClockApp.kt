@@ -156,7 +156,6 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             onSnoozeMinutes = viewModel::setSnoozeMinutes,
             onSilenceAfterMinutes = viewModel::setSilenceAfterMinutes,
             onTimeFormat = viewModel::setTimeFormat,
-            onFullScreenAlerts = viewModel::setFullScreenAlerts,
             onCrescendo = viewModel::setCrescendo,
             onBack = back,
         )

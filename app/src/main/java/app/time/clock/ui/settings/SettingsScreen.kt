@@ -59,8 +59,8 @@ private data class Option(val value: Int, val text: String)
 private fun minutesText(value: Int): String = pluralStringResource(R.plurals.minutes_count, value, value)
 
 /**
- * Settings: how long a snooze lasts, when a ringing alarm goes quiet, how times are written,
- * whether a ring may take over the whole screen, and whether its sound grows.
+ * Settings: how long a snooze lasts, when a ringing alarm goes quiet, how times are written, and
+ * whether the sound of a ring grows.
  */
 @Composable
 fun SettingsScreen(
@@ -68,7 +68,6 @@ fun SettingsScreen(
     onSnoozeMinutes: (Int) -> Unit,
     onSilenceAfterMinutes: (Int) -> Unit,
     onTimeFormat: (TimeFormat) -> Unit,
-    onFullScreenAlerts: (Boolean) -> Unit,
     onCrescendo: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -92,14 +91,17 @@ fun SettingsScreen(
         Option(TimeFormat.H24.ordinal, stringResource(R.string.format_24)),
     )
 
-    // The phone can also refuse full screen notes. The row below says so, and opens the phone's
-    // page where the user allows them. It is read again every time this screen comes back.
+    // The phone can refuse full screen notes, and then it shows only a card. The row below says
+    // so, and opens the phone's page where the user allows them. It is read again when this screen
+    // comes back.
     val context = LocalContext.current
     var canUseFullScreen by remember { mutableStateOf(RingAlert.canUseFullScreen(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) canUseFullScreen = RingAlert.canUseFullScreen(context)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canUseFullScreen = RingAlert.canUseFullScreen(context)
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -129,7 +131,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_snooze),
                         selected = settings.snoozeMinutes,
                         options = snoozeOptions,
-                        shape = segmentShape(0, 5),
+                        shape = segmentShape(0, 4),
                         onSelect = onSnoozeMinutes,
                     )
                     Spacer(Modifier.height(SEGMENT_GAP))
@@ -137,7 +139,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_silence),
                         selected = settings.silenceAfterMinutes,
                         options = silenceOptions,
-                        shape = segmentShape(1, 5),
+                        shape = segmentShape(1, 4),
                         onSelect = onSilenceAfterMinutes,
                     )
                     Spacer(Modifier.height(SEGMENT_GAP))
@@ -145,33 +147,30 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_time_format),
                         selected = settings.timeFormat.ordinal,
                         options = formatOptions,
-                        shape = segmentShape(2, 5),
+                        shape = segmentShape(2, 4),
                         onSelect = { value ->
                             TimeFormat.entries.getOrNull(value)?.let(onTimeFormat)
                         },
                     )
-                    Spacer(Modifier.height(SEGMENT_GAP))
-                    // The user chooses whether a ring may cover the whole screen.
-                    ToggleRow(
-                        title = stringResource(R.string.settings_full_screen),
-                        subtitle = stringResource(R.string.settings_full_screen_body),
-                        checked = settings.fullScreenAlerts,
-                        shape = segmentShape(3, 5),
-                        onCheckedChange = onFullScreenAlerts,
-                    )
-                    if (settings.fullScreenAlerts && !canUseFullScreen) {
-                        Spacer(Modifier.height(8.dp))
-                        AllowRow(onClick = { openFullScreenSetting(context) })
-                    }
                     Spacer(Modifier.height(SEGMENT_GAP))
                     // A ring that starts quiet is easier to wake to than one that starts loud.
                     ToggleRow(
                         title = stringResource(R.string.settings_crescendo),
                         subtitle = stringResource(R.string.settings_crescendo_body),
                         checked = settings.crescendo,
-                        shape = segmentShape(4, 5),
+                        shape = segmentShape(3, 4),
                         onCheckedChange = onCrescendo,
                     )
+                    // The phone opens the ring screen only with this permission. Until the user
+                    // allows it, a ring shows the small card on the lock screen too.
+                    if (!canUseFullScreen) {
+                        Spacer(Modifier.height(8.dp))
+                        AllowRow(
+                            title = stringResource(R.string.settings_full_screen_allow),
+                            body = stringResource(R.string.settings_full_screen_allow_body),
+                            onClick = { openFullScreenSetting(context) },
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(96.dp))
@@ -180,9 +179,9 @@ fun SettingsScreen(
     }
 }
 
-/** The phone does not allow full screen notes yet: this row opens the page where it does. */
+/** The phone still blocks the full ring screen: this row opens the page where it does not. */
 @Composable
-private fun AllowRow(onClick: () -> Unit) {
+private fun AllowRow(title: String, body: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
@@ -194,14 +193,8 @@ private fun AllowRow(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.settings_full_screen_allow),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    stringResource(R.string.settings_full_screen_allow_body),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(body, style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Rounded.ChevronRight, null)
         }

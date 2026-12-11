@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- The fallback note opens the ring screen over the lock screen. -->
+    <!-- The note opens the ring screen when the phone is locked or its screen is off. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- RingService plays the alarm sound, so the note cannot cut it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
