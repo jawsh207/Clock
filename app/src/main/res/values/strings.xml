@@ -81,6 +81,9 @@
     <string name="timer_name">Timer name</string>
     <string name="save_timer">Save timer</string>
     <string name="clear_timer">Clear timer</string>
+    <string name="new_timer">New timer</string>
+    <string name="no_timers">No timers</string>
+    <string name="no_timers_body">Tap + to set a timer.</string>
     <string name="saved_timers">Saved timers</string>
     <string name="stopwatch">Stopwatch</string>
     <string name="lap">Lap</string>

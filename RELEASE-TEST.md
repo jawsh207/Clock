@@ -74,21 +74,28 @@ R8 renames app classes, so check that the alarm still rings after a restart.
 - [ ] Watch the moment a timer ends while the app is open. The card changes to "Time's up"
       at once. The last second does not stay on the screen.
 
+## Timer tab
+
+- [ ] With no timer set and no saved timer, the tab shows "No timers" and "Tap + to set a timer."
+- [ ] The "+" button sits at the bottom right, with or without a timer.
+- [ ] Tap "+". The wheels and the name field show, with **Start** and **Save timer**.
+- [ ] Leave the wheels at 0:00:00. **Start** and **Save timer** are not active.
+- [ ] Tap "+" again. The wheels close.
+
 ## Saved timers
 
-- [ ] On the Timer tab, set 0:07:00, type "Egg" and tap **Save timer**.
-- [ ] Save a second one: 0:40:00 and "Hair dye".
+- [ ] Tap "+", set 0:07:00, type "Egg" and tap **Save timer**. The wheels close.
+- [ ] Tap "+", set 0:40:00, type "Hair dye" and tap **Save timer**. The wheels close.
 - [ ] Both show under **Saved timers**. Close the app and open it again: both are still there.
-- [ ] Tap **Start** on "Egg". The big card at the top counts it down, with the name "Egg", and
-      its buttons become **Pause** and **Clear timer**.
-- [ ] Tap **Start** on "Hair dye". The big card counts down "Hair dye", and "Egg" keeps counting
-      down under **Timers**. Only one countdown shows in the big card.
-- [ ] Tap **Pause** on the big card. The countdown stops, and the buttons become **Resume** and
-      **Clear timer**.
-- [ ] Tap **Resume**. It counts on from where it stopped.
-- [ ] Tap **Clear timer**. The wheels come back, and the timer leaves the list.
-- [ ] Let the big card's timer reach 0. The wheels come back, and the timer shows "Time's up"
-      under **Timers**.
+- [ ] Tap **Start** on "Egg". Its card under **Timers** grows, the time shows large, and it counts
+      down. **Pause** and **Delete** sit under it.
+- [ ] Tap **Start** on "Hair dye". Its card grows too. Both timers count down at the same time,
+      each in its own large card.
+- [ ] Tap **Pause** on "Egg". Its card shrinks to the small size, and **Resume** shows.
+- [ ] Tap **Resume**. The card grows again and counts on from where it stopped.
+- [ ] Tap **Delete** on "Hair dye". It leaves the list.
+- [ ] Tap "+" while a timer runs. The wheels show above the large card. Tap "+" again: they close.
+- [ ] Let a timer reach 0. Its card shrinks and shows "Time's up".
 - [ ] Lock the phone. Each timer gives its own notification, with its own name, at its own end.
 - [ ] Pause a running timer, then resume it. The time left is right.
 - [ ] Delete a saved timer. It is gone after the app restarts.

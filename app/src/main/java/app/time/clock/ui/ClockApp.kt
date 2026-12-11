@@ -197,6 +197,8 @@ private fun Home(
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
+    // True while the wheels show to set a new timer. The "+" button opens and closes them.
+    var timerEditor by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         // Pinned above the tabs, as in Contacts: pages scroll behind it. The strip is opaque in
@@ -215,9 +217,14 @@ private fun Home(
             }
         },
         floatingActionButton = {
-            if (current == Tab.Alarm) {
-                FloatingActionButton(onClick = { open(Screen.EditAlarm(null)) }) {
+            when {
+                current == Tab.Alarm -> FloatingActionButton(onClick = { open(Screen.EditAlarm(null)) }) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.add_alarm))
+                }
+
+                // Always offered on the Timer tab, so a new timer is one tap away.
+                current == Tab.Timer -> FloatingActionButton(onClick = { timerEditor = !timerEditor }) {
+                    Icon(Icons.Rounded.Add, stringResource(R.string.new_timer))
                 }
             }
         },
@@ -260,6 +267,8 @@ private fun Home(
                     presets = presets,
                     now = now,
                     contentPadding = padding,
+                    editorOpen = timerEditor,
+                    onEditorOpen = { timerEditor = it },
                     onStart = viewModel::startTimer,
                     onSave = viewModel::savePreset,
                     onStartPreset = { preset -> viewModel.startTimer(preset.label, preset.totalMillis) },

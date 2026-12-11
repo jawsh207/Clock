@@ -1,5 +1,6 @@
 package app.time.clock.ui.timer
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import app.time.clock.R
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerPreset
+import app.time.clock.ui.components.EmptyState
 import app.time.clock.ui.components.SEGMENT_GAP
 import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.segmentShape
@@ -51,17 +53,13 @@ import app.time.clock.util.TimeText
 
 private val WHEEL_ITEM = 48.dp
 
-/** The least height the setting card has, so the buttons stay put when it counts down instead. */
-private val SETTING_MIN_HEIGHT = 244.dp
-
 /**
- * The Timer tab: three wheels to pick hours, minutes and seconds and a name for the timer.
- * Start runs it; Save keeps it in "Saved timers" to start again, such as a 7 minute "Egg"
- * timer. Every running timer has its own countdown; the ends are held by the system, so the
- * timers run on after the app is closed.
+ * The Timer tab: the timers that are set, and the saved timers to start again.
  *
- * While a timer goes, the big card counts it down in place of the wheels, and its buttons become
- * Pause (or Resume) and Clear timer.
+ * The wheels that set a new timer show only while [editorOpen]: the app's "+" button opens them,
+ * and Start or Save closes them. Each running timer shows as a large card with its countdown, and
+ * a timer that is paused or done keeps a small card. Every running timer's end is held by the
+ * system, so the timers run on after the app is closed.
  */
 @Composable
 fun TimerTab(
@@ -69,6 +67,8 @@ fun TimerTab(
     presets: List<TimerPreset>,
     now: Long,
     contentPadding: PaddingValues,
+    editorOpen: Boolean,
+    onEditorOpen: (Boolean) -> Unit,
     onStart: (label: String, totalMillis: Long) -> Unit,
     onSave: (label: String, totalMillis: Long) -> Unit,
     onStartPreset: (TimerPreset) -> Unit,
@@ -82,20 +82,16 @@ fun TimerTab(
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var label by rememberSaveable { mutableStateOf("") }
     val pickedMillis = ((hours * 60L + minutes) * 60L + seconds) * 1000L
-    // The timer the big card counts down: the newest one that has not finished. Starting a saved
-    // timer makes it the newest, so it counts down there too.
-    val active = timers.filter { it.remaining(now) > 0L }.maxByOrNull { it.id }
-    val others = timers.filter { it.id != active?.id }
 
     Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
-        SectionHeader(stringResource(R.string.timer))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Surface(
-                shape = segmentShape(0, 1),
-                color = MaterialTheme.colorScheme.surfaceBright,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (active == null) {
+        if (editorOpen) {
+            SectionHeader(stringResource(R.string.timer))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Surface(
+                    shape = segmentShape(0, 1),
+                    color = MaterialTheme.colorScheme.surfaceBright,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -116,33 +112,15 @@ fun TimerTab(
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         )
                     }
-                } else {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(min = SETTING_MIN_HEIGHT).padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            active.label.ifBlank { stringResource(R.string.timer) },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            TimeText.duration(active.remaining(now)),
-                            style = MaterialTheme.typography.displayLarge,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
                 }
-            }
 
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (active == null) {
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = {
                             onStart(label, pickedMillis)
                             label = ""
+                            onEditorOpen(false)
                         },
                         enabled = pickedMillis > 0L,
                         modifier = Modifier.weight(1f).height(56.dp),
@@ -151,22 +129,19 @@ fun TimerTab(
                         onClick = {
                             onSave(label, pickedMillis)
                             label = ""
+                            onEditorOpen(false)
                         },
                         enabled = pickedMillis > 0L,
                         modifier = Modifier.weight(1f).height(56.dp),
                     ) { Text(stringResource(R.string.save_timer)) }
-                } else {
-                    val running = active.running
-                    Button(
-                        onClick = { if (running) onPause(active) else onResume(active) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                    ) { Text(stringResource(if (running) R.string.pause else R.string.resume)) }
-                    OutlinedButton(
-                        onClick = { onDelete(active) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                    ) { Text(stringResource(R.string.clear_timer)) }
                 }
             }
+        } else if (timers.isEmpty() && presets.isEmpty()) {
+            EmptyState(
+                icon = Icons.Outlined.HourglassBottom,
+                title = stringResource(R.string.no_timers),
+                body = stringResource(R.string.no_timers_body),
+            )
         }
 
         if (presets.isNotEmpty()) {
@@ -177,22 +152,25 @@ fun TimerTab(
                     PresetRow(
                         preset = preset,
                         shape = segmentShape(index, presets.size),
-                        onStart = { onStartPreset(preset) },
+                        onStart = {
+                            onStartPreset(preset)
+                            onEditorOpen(false)
+                        },
                         onDelete = { onDeletePreset(preset) },
                     )
                 }
             }
         }
 
-        if (others.isNotEmpty()) {
+        if (timers.isNotEmpty()) {
             SectionHeader(stringResource(R.string.timers))
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                others.forEachIndexed { index, timer ->
+                timers.forEachIndexed { index, timer ->
                     if (index > 0) Spacer(Modifier.height(SEGMENT_GAP))
                     TimerCard(
                         timer = timer,
                         now = now,
-                        shape = segmentShape(index, others.size),
+                        shape = segmentShape(index, timers.size),
                         onPause = { onPause(timer) },
                         onResume = { onResume(timer) },
                         onDelete = { onDelete(timer) },
@@ -236,7 +214,10 @@ private fun PresetRow(
     }
 }
 
-/** One running timer: its name, the time left, and the buttons that fit its state. */
+/**
+ * One timer: its name, the time left, and the buttons that fit its state. While it runs the card
+ * grows, and the countdown takes the room the wheels use.
+ */
 @Composable
 private fun TimerCard(
     timer: Timer,
@@ -248,15 +229,17 @@ private fun TimerCard(
 ) {
     val left = timer.remaining(now)
     val done = left == 0L
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceBright, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(
-                timer.label.ifBlank { stringResource(R.string.timer) },
-                style = MaterialTheme.typography.titleMedium,
-            )
+    val big = timer.running && !done
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (big) 24.dp else 16.dp)) {
+            Text(timer.label.ifBlank { stringResource(R.string.timer) }, style = MaterialTheme.typography.titleMedium)
             Text(
                 if (done) stringResource(R.string.timer_done_title) else TimeText.duration(left),
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (big) MaterialTheme.typography.displayLarge else MaterialTheme.typography.headlineMedium,
                 color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 4.dp),
             )
