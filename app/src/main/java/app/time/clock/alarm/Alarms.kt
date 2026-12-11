@@ -7,12 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
+import android.util.Log
 import app.time.clock.MainActivity
+import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
 import java.util.Calendar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+
+private const val TAG = "Alarms"
 
 /**
  * Alarms are handed to the system's alarm clock service, so they ring on time in Doze and sleep,
@@ -62,7 +66,9 @@ object Alarms {
             return
         }
         val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
-        runCatching { manager.setAlarmClock(info, ring(context, alarm, "clock://alarm/${alarm.id}")) }
+        val operation = ring(context, alarm, "clock://alarm/${alarm.id}")
+        runCatching { manager.setAlarmClock(info, operation) }
+            .onFailure { Notifications.refused(context, R.string.alarm_not_set, "alarm", it) }
     }
 
     /** Removes [alarm]'s pending ring, and any snooze of it. */
@@ -77,7 +83,9 @@ object Alarms {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val at = System.currentTimeMillis() + minutes * 60_000L
         val info = AlarmManager.AlarmClockInfo(at, showAlarm(context))
-        runCatching { manager.setAlarmClock(info, ring(context, alarm, "clock://snooze/${alarm.id}")) }
+        val operation = ring(context, alarm, "clock://snooze/${alarm.id}")
+        runCatching { manager.setAlarmClock(info, operation) }
+            .onFailure { Notifications.refused(context, R.string.alarm_not_set, "alarm", it) }
     }
 
     /** Puts every alarm back in the system alarm clock. Used after a reboot or a clock change. */
@@ -86,7 +94,7 @@ object Alarms {
             AlarmStore.get(context).alarms.first().forEach { alarm ->
                 if (alarm.enabled) schedule(context, alarm) else cancel(context, alarm)
             }
-        }
+        }.onFailure { Log.w(TAG, "Could not read the stored alarms", it) }
     }
 
     /** The alarm in a ring intent, as sent by [ring]. */
@@ -154,8 +162,8 @@ class BootReceiver : BroadcastReceiver() {
                     Alarms.rescheduleAll(context)
                     Timers.rescheduleAll(context)
                 }
-            } catch (_: Exception) {
-                // No stored alarms to put back.
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not put the alarms and timers back", error)
             } finally {
                 pending.finish()
             }

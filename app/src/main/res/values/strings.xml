@@ -93,6 +93,11 @@
     <string name="timer_done_text">Your timer has finished.</string>
     <string name="channel_timer">Timers</string>
     <string name="channel_timer_description">Says when a timer has finished.</string>
+    <string name="channel_problems">Alarms not set</string>
+    <string name="channel_problems_description">Says when the phone will not set an alarm or a timer.</string>
+    <string name="alarm_not_set">Alarm not set</string>
+    <string name="timer_not_set">Timer not set</string>
+    <string name="not_set_body">The phone did not accept it, so it will not ring. Open the app and set it again.</string>
 
     <!-- Settings -->
     <string name="settings_general">General</string>

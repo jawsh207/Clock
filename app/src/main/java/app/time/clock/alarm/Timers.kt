@@ -10,6 +10,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.time.clock.MainActivity
@@ -17,6 +18,8 @@ import app.time.clock.R
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerStore
 import kotlinx.coroutines.flow.first
+
+private const val TAG = "Timers"
 
 /**
  * The ends of the countdown timers, held by the system so they fire even when the app is closed.
@@ -36,7 +39,9 @@ object Timers {
     fun schedule(context: Context, timer: Timer) {
         val endAt = timer.endAt ?: return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endAt, done(context, timer)) }
+        val operation = done(context, timer)
+        runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endAt, operation) }
+            .onFailure { Notifications.refused(context, R.string.timer_not_set, "timer", it) }
     }
 
     /** Removes [timer]'s pending end, and any notification it left. */
@@ -58,7 +63,7 @@ object Timers {
                     timer.running -> store.upsert(timer.copy(endAt = null, remainingMillis = 0L))
                 }
             }
-        }
+        }.onFailure { Log.w(TAG, "Could not read the stored timers", it) }
     }
 
     /** A stable notification id per timer, so one timer never replaces another's notification. */
@@ -94,6 +99,14 @@ object Notifications {
 
     const val CHANNEL_TIMER = "timer"
 
+    /** Notes that stay silent: the app could not set an alarm or a timer. */
+    const val CHANNEL_PROBLEMS = "problems"
+
+    /** A fixed id for [refused]; timer ids are never negative, so they cannot clash. */
+    private const val FAILED_ID = -1
+
+    private const val LOG_TAG = "Schedule"
+
     /** Makes the channels. Calling it again only updates them. */
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -113,6 +126,44 @@ object Notifications {
             vibrationPattern = longArrayOf(0, 700, 300, 700)
         }
         manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_PROBLEMS,
+                context.getString(R.string.channel_problems),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = context.getString(R.string.channel_problems_description) },
+        )
+    }
+
+    /**
+     * Says the system would not take an alarm or a timer, so it will not ring: the error goes to
+     * the log, and a note tells the user even when the app is closed. [what] names it in the log,
+     * and [title] is the note's title. The note makes no sound of its own.
+     */
+    fun refused(context: Context, title: Int, what: String, error: Throwable) {
+        Log.w(LOG_TAG, "The system did not set the $what", error)
+        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val text = context.getString(R.string.not_set_body)
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_PROBLEMS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(FAILED_ID, notification) }
     }
 
     /** Posts "Time's up" for [id]; the timer's [label] is shown when it has one. Tapping it opens the Timer tab. */
