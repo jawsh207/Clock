@@ -65,7 +65,6 @@ import app.time.clock.ui.stopwatch.StopwatchTab
 import app.time.clock.ui.timer.TimerTab
 import app.time.clock.ui.worldclock.ClockTab
 import app.time.clock.util.TimeText
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The bottom tabs, in order. The clock is home, then the alarms. */
@@ -85,15 +84,11 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     AskForNotifications()
 
     var tab by rememberSaveable { mutableStateOf(requestedTab(intent) ?: Tab.Clock) }
-    // The result that was just picked on the search screen: its tab rings it until it is on
-    // screen, with a limit in case that tab never shows it.
+    // The result that was just picked on the search screen: its tab rings it once.
     var landing by remember { mutableStateOf<Landing?>(null) }
-    LaunchedEffect(landing) {
-        if (landing == null) return@LaunchedEffect
-        delay(8_000L)
-        landing = null
-    }
     val stack = rememberBackStack()
+    // A pick is spent when another screen covers the tabs, so picking the same one rings again.
+    LaunchedEffect(stack.last()) { if (stack.last() != Screen.Home) landing = null }
     val open: (Screen) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.size > 1, onBack = back)
@@ -121,7 +116,6 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             presets = presets,
             use24 = use24,
             landing = landing,
-            onLandingShown = { landing = null },
             tab = tab,
             onTabChange = { tab = it },
             open = open,
@@ -202,7 +196,6 @@ private fun Home(
     presets: List<TimerPreset>,
     use24: Boolean,
     landing: Landing?,
-    onLandingShown: () -> Unit,
     tab: Tab,
     onTabChange: (Tab) -> Unit,
     open: (Screen) -> Unit,
@@ -292,7 +285,6 @@ private fun Home(
                     onToggle = viewModel::setEnabled,
                     onAdd = { open(Screen.EditAlarm(null)) },
                     highlight = (landing as? Landing.OnAlarm)?.id,
-                    onHighlightShown = onLandingShown,
                 )
 
                 Tab.Timer -> TimerTab(
@@ -311,7 +303,6 @@ private fun Home(
                     onDelete = viewModel::deleteTimer,
                     highlightTimer = (landing as? Landing.OnTimer)?.id,
                     highlightPreset = (landing as? Landing.OnPreset)?.preset,
-                    onHighlightShown = onLandingShown,
                 )
 
                 Tab.Stopwatch -> StopwatchTab(

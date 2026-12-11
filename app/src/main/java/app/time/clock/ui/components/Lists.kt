@@ -19,7 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,20 +46,21 @@ fun segmentShape(index: Int, count: Int, large: Dp = 24.dp, small: Dp = 6.dp): S
 val SEGMENT_GAP = 2.dp
 
 /**
- * Scrolls a card into view and rings it while [highlighted], so a card that was picked on the
- * search screen is easy to find. [onShown] runs once the card is on screen, after a pause that
- * lets the eye find the ring.
+ * Scrolls a card into view and rings it, so a card that was picked on the search screen is easy
+ * to find. The ring goes 1.5 seconds after the card is on screen.
  */
 @Composable
-fun Modifier.highlightCard(highlighted: Boolean, shape: Shape, onShown: () -> Unit): Modifier {
+fun Modifier.highlightCard(highlighted: Boolean, shape: Shape): Modifier {
     val requester = remember { BringIntoViewRequester() }
+    var ringed by remember { mutableStateOf(false) }
     LaunchedEffect(highlighted) {
+        ringed = highlighted
         if (!highlighted) return@LaunchedEffect
         requester.bringIntoView()
         delay(1_500L)
-        onShown()
+        ringed = false
     }
-    return if (highlighted) {
+    return if (ringed) {
         border(2.dp, MaterialTheme.colorScheme.primary, shape).bringIntoViewRequester(requester)
     } else {
         bringIntoViewRequester(requester)

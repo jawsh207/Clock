@@ -37,8 +37,7 @@ import app.time.clock.util.TimeText
 /**
  * The Alarm tab: every alarm in one grouped card, each with its time, its days and a switch.
  * The next alarm is named above them, as the system will show it too. [now] comes from the app's
- * one clock, a minute at a time. The alarm named by [highlight] is scrolled to and ringed, and
- * [onHighlightShown] runs when it is on screen.
+ * one clock, a minute at a time. The alarm named by [highlight] is scrolled to and ringed.
  */
 @Composable
 fun AlarmsTab(
@@ -50,7 +49,6 @@ fun AlarmsTab(
     onToggle: (Alarm, Boolean) -> Unit,
     onAdd: () -> Unit,
     highlight: Long?,
-    onHighlightShown: () -> Unit,
 ) {
     val next = alarms.mapNotNull { Alarms.nextTrigger(it, now) }.minOrNull()
 
@@ -83,7 +81,6 @@ fun AlarmsTab(
                         use24 = use24,
                         shape = segmentShape(index, alarms.size),
                         highlighted = alarm.id == highlight,
-                        onShown = onHighlightShown,
                         onOpen = { onOpen(alarm.id) },
                         onToggle = { onToggle(alarm, it) },
                     )
@@ -101,7 +98,6 @@ private fun AlarmRow(
     use24: Boolean,
     shape: Shape,
     highlighted: Boolean,
-    onShown: () -> Unit,
     onOpen: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
@@ -109,7 +105,7 @@ private fun AlarmRow(
         onClick = onOpen,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceBright,
-        modifier = Modifier.fillMaxWidth().highlightCard(highlighted, shape, onShown),
+        modifier = Modifier.fillMaxWidth().highlightCard(highlighted, shape),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
