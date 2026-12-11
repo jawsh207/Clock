@@ -35,9 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -55,7 +55,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,10 +65,14 @@ import kotlinx.coroutines.withContext
  */
 class RingActivity : ComponentActivity() {
 
-    private var alarm: Alarm? = null
+    /** Set in [onCreate], which finishes the screen at once when the intent holds no alarm. */
+    private lateinit var alarm: Alarm
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private var soundStopped = false
+
+    /** The saved settings, and null until they are read. The screen shows the defaults until then. */
+    private var settings by mutableStateOf<Settings?>(null)
 
     /** Work that must finish after the screen closes: saving the alarm, or setting the snooze. */
     private val afterClose = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -77,33 +80,28 @@ class RingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ringing = Alarms.fromIntent(intent)
-        if (ringing == null) {
-            finish()
-            return
-        }
+        if (ringing == null) return finish()
         alarm = ringing
         // Back must not leave the alarm ringing with no way out, and must not drop it: it dismisses.
         onBackPressedDispatcher.addCallback(this) { dismiss() }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // Ringing waits for the saved settings, so its silence time is the user's. A screen that
+        // closes before they are read cancels this, and the ring never starts.
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                SettingsStore.get(this@RingActivity).settings.first()
+            }
+            settings = saved
+            startRinging(saved)
+        }
+
         setContent {
-            // Null until the saved settings are read. Ringing waits for them, so the snooze length
-            // and the silence time are the user's, not the defaults. The screen shows the
-            // defaults for the moment before that.
-            val settings by produceState<Settings?>(initialValue = null) {
-                value = withContext(Dispatchers.IO) {
-                    SettingsStore.get(this@RingActivity).settings.first()
-                }
-            }
-            LaunchedEffect(settings) {
-                settings?.let { startRinging(it) }
-            }
             val shown = settings ?: Settings()
-            val use24 = TimeText.use24Hour(this, shown.timeFormat)
             ClockTheme {
                 RingScreen(
-                    alarm = ringing,
-                    use24 = use24,
+                    alarm = alarm,
+                    use24 = TimeText.use24Hour(this, shown.timeFormat),
                     snoozeMinutes = shown.snoozeMinutes,
                     onSnooze = ::snooze,
                     onDismiss = ::dismiss,
@@ -113,7 +111,6 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun startRinging(settings: Settings) {
-        soundStopped = false
         lifecycleScope.launch {
             // Loading a sound opens a media player, so it goes off the main thread.
             val ring = withContext(Dispatchers.IO) { buildRingtone() }
@@ -123,7 +120,7 @@ class RingActivity : ComponentActivity() {
                 return@launch
             }
             ringtone = ring
-            if (ring == null || alarm?.vibrate == true) {
+            if (ring == null || alarm.vibrate) {
                 // No alarm sound, or the alarm asks to vibrate as well.
                 vibrate()
             }
@@ -138,7 +135,7 @@ class RingActivity : ComponentActivity() {
     private fun buildRingtone(): Ringtone? = runCatching {
         val default = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val chosen = alarm?.sound?.let(Uri::parse)
+        val chosen = alarm.sound?.let(Uri::parse)
         val sound = chosen?.let { RingtoneManager.getRingtone(this, it) }
             ?: RingtoneManager.getRingtone(this, default)
         sound?.apply {
@@ -165,14 +162,13 @@ class RingActivity : ComponentActivity() {
 
     /** The alarm stays ringing until it is dismissed; then it is put back for its next day. */
     private fun dismiss() {
-        val ringing = alarm ?: return finish()
         stopSound()
         // This runs outside the screen's scope, so closing the screen cannot stop it.
         afterClose.launch {
             // The screen may be gone by now, so the work uses the app's own context.
             val app = applicationContext
             val store = AlarmStore.get(app)
-            val saved = store.get(ringing.id)
+            val saved = store.get(alarm.id)
             when {
                 saved == null -> Unit
                 saved.repeats -> Alarms.schedule(app, saved)
@@ -188,12 +184,11 @@ class RingActivity : ComponentActivity() {
 
     /** Rings again after the snooze length; the alarm's own next time is left alone. */
     private fun snooze() {
-        val ringing = alarm ?: return finish()
         stopSound()
         afterClose.launch {
             val app = applicationContext
             val minutes = SettingsStore.get(app).settings.first().snoozeMinutes
-            Alarms.snooze(app, ringing, minutes)
+            Alarms.snooze(app, alarm, minutes)
         }
         finish()
     }
