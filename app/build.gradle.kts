@@ -22,8 +22,10 @@ android {
         applicationId = "app.time.clock"
         minSdk = 36 // Android 16
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        // CI sets both, as in Dialtone: the name from the release tag, and a code that rises
+        // with every build, so each APK installs as an update. A local build uses these.
+        versionCode = System.getenv("CLOCK_VERSION_CODE")?.toIntOrNull() ?: 2
+        versionName = System.getenv("CLOCK_VERSION_NAME")?.removePrefix("v") ?: "0.1.1"
     }
 
     signingConfigs {

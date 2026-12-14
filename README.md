@@ -75,8 +75,9 @@ Keep the keystore and this file out of git. `.gitignore` already does that. With
 
 ## GitHub build
 
-The workflow in `.github/workflows/release.yml` builds a signed release APK when you push a tag
-that starts with `v`, or when you start it by hand. Add these secrets to the repository first:
+Every push to `main` builds a signed release APK on GitHub Actions and runs the unit tests. The
+APK is in the run's artifacts, and it installs as an update: each build has a higher version
+code. Add these secrets to the repository first:
 
 | Secret | What it holds |
 | --- | --- |
@@ -85,13 +86,21 @@ that starts with `v`, or when you start it by hand. Add these secrets to the rep
 | `KEY_ALIAS` | The key alias, here `clock` |
 | `KEY_PASSWORD` | The key password |
 
-The workflow builds the APK, runs the unit tests and checks the signature. The APK is then in
-the run's artifacts. To make a release, push a tag such as `v0.1.1`:
+## Make a release
 
-```
-git tag v0.1.1
-git push clock v0.1.1
-```
+A release builds the signed APK, tags the commit `vX.Y.Z`, and publishes a GitHub Release named
+"Clock X.Y.Z" with `clock-X.Y.Z.apk`, the notes, a list of every change since the last release,
+and the APK's SHA-256. Any one of these starts it:
+
+- **From the browser:** open the repository's **Actions** tab, pick **Build release**, tap
+  **Run workflow**, and choose a patch, minor or major bump, or type an exact version. A one-line
+  summary is optional.
+- **With written notes:** add `release-notes/vX.Y.Z.md` (for a version not released yet) and
+  push it to `main`. That build makes the release, with the file at the top of its notes.
+- **From GitHub's Releases page:** draft a new release with a new `vX.Y.Z` tag on `main`. The
+  build attaches the APK, and fills in the notes if you left them empty.
+
+The version name comes from the tag; a local build without one is version 0.1.1.
 
 ## Test the build on a phone
 
