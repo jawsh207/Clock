@@ -79,9 +79,16 @@ git push clock v0.1.1
 `RELEASE-TEST.md` has a list of checks for a real phone. The release build renames classes with
 R8, so run the list before you ship a release.
 
+## App icon
+
+The clock face is the GrapheneOS Clock launcher icon (Apache-2.0), recolored white on deep pink
+(`#C2185B`), drawn the same way as the Contacts and Dialtone icons. The same glyph is the
+monochrome layer, so the icon follows the phone's themed icons. See `NOTICE`.
+
 ## License
 
 Copyright 2026 jawsh207
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full text.
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full text, and
+[NOTICE](NOTICE) for the parts that come from others.
 You may not use this project except in compliance with that license.
