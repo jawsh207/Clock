@@ -208,6 +208,18 @@ opens. A note shows during the ring.
       does not remove the place.
 - [ ] Set the screen reader off again. The other checks need no screen reader.
 
+## Voice assistants and other apps
+
+- [ ] Ask the phone's assistant to "set an alarm for 7:15 AM". If it asks which app to use, pick
+      Clock. The alarm shows in the Alarm tab, switched on. Ask again: it is not added twice.
+- [ ] Ask for "an alarm" with no time. The new-alarm screen opens.
+- [ ] Ask to "set a timer for 2 minutes". It runs in the Timer tab and rings at the end.
+- [ ] While it rings, ask to "stop the timer". The sound stops and the card says "Time's up".
+- [ ] Ask for "a timer" with no length. The Timer tab opens with the wheels out.
+- [ ] Let an alarm ring and ask to "snooze". It rings again after the snooze length.
+- [ ] Let an alarm ring and ask to "dismiss the alarm". It stops.
+- [ ] Ask to "turn off my 7:15 alarm". That alarm is switched off.
+
 ## App icon
 
 - [ ] The launcher shows a white clock face on deep pink, the same size and style as Contacts,

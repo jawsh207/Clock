@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.time.clock.ClockViewModel
 import app.time.clock.R
 import app.time.clock.alarm.RingAlert
+import app.time.clock.api.ApiActivity
 import app.time.clock.alarm.Timers
 import app.time.clock.data.Alarm
 import app.time.clock.data.Timer
@@ -100,12 +101,21 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.size > 1, onBack = back)
 
+    // True while the wheels show to set a new timer. The "+" button opens and closes them.
+    var timerEditor by rememberSaveable { mutableStateOf(false) }
+
     // A later intent, such as a tap on a timer's notification, opens its tab: it also comes back
-    // out of any screen that covers the tabs. The app may already be open at this point.
+    // out of any screen that covers the tabs. The app may already be open at this point. A voice
+    // assistant that asks for an alarm or a timer without a time also opens the new-alarm screen
+    // or the timer wheels, so the user can finish it.
     LaunchedEffect(intent) {
         val wanted = requestedTab(intent) ?: return@LaunchedEffect
         tab = wanted
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (intent?.getBooleanExtra(ApiActivity.EXTRA_NEW, false) == true) {
+            if (wanted == Tab.Alarm) stack.add(Screen.EditAlarm(null))
+            if (wanted == Tab.Timer) timerEditor = true
+        }
     }
 
     val context = LocalContext.current
@@ -137,6 +147,8 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
             landing = landing,
             tab = tab,
             onTabChange = { tab = it },
+            timerEditor = timerEditor,
+            onTimerEditor = { timerEditor = it },
             open = open,
             onFullScreenMissing = askFullScreenIfMissing,
         )
@@ -231,6 +243,7 @@ private fun openFullScreenSetting(context: Context) {
 /** The tab an intent asks for, or null when it asks for none. */
 private fun requestedTab(intent: Intent?): Tab? = when {
     intent?.action == AlarmClock.ACTION_SHOW_ALARMS -> Tab.Alarm
+    intent?.action == AlarmClock.ACTION_SHOW_TIMERS -> Tab.Timer
     intent?.getStringExtra(Timers.EXTRA_TAB) == Timers.TAB_TIMER -> Tab.Timer
     else -> null
 }
@@ -266,6 +279,8 @@ private fun Home(
     landing: Landing?,
     tab: Tab,
     onTabChange: (Tab) -> Unit,
+    timerEditor: Boolean,
+    onTimerEditor: (Boolean) -> Unit,
     open: (Screen) -> Unit,
     onFullScreenMissing: () -> Unit,
 ) {
@@ -289,9 +304,6 @@ private fun Home(
     // The clock face and the next alarm need only the minute.
     val minuteNow by viewModel.minuteNow.collectAsStateWithLifecycle()
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
-    // True while the wheels show to set a new timer. The "+" button opens and closes them.
-    var timerEditor by rememberSaveable { mutableStateOf(false) }
-
     Scaffold(
         // Pinned above the tabs, as in Contacts: pages scroll behind it. The strip is opaque in
         // the background colour (status bar included) so nothing shows through around the pill.
@@ -315,7 +327,7 @@ private fun Home(
                 }
 
                 // Always offered on the Timer tab, so a new timer is one tap away.
-                current == Tab.Timer -> FloatingActionButton(onClick = { timerEditor = !timerEditor }) {
+                current == Tab.Timer -> FloatingActionButton(onClick = { onTimerEditor(!timerEditor) }) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.new_timer))
                 }
             }
@@ -372,7 +384,7 @@ private fun Home(
                     now = now,
                     contentPadding = padding,
                     editorOpen = timerEditor,
-                    onEditorOpen = { timerEditor = it },
+                    onEditorOpen = onTimerEditor,
                     onStart = viewModel::startTimer,
                     onSave = viewModel::savePreset,
                     onStartPreset = { preset -> viewModel.startTimer(preset.label, preset.totalMillis) },

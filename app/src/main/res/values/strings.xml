@@ -130,6 +130,19 @@
     <string name="format_12">12-hour</string>
     <string name="format_24">24-hour</string>
 
+    <!-- What a request from a voice assistant or another app did -->
+    <string name="timer_set_for">Timer set for %1$s</string>
+    <string name="alarm_dismissed">Alarm dismissed</string>
+    <string name="timer_dismissed">Timer dismissed</string>
+    <string name="snoozed_for">Snoozed for %1$d min</string>
+    <string name="no_alarm_ringing">No alarm is ringing</string>
+    <string name="no_timer_ringing">No timer is ringing</string>
+    <string name="no_matching_alarm">No alarm matches</string>
+    <plurals name="alarms_turned_off">
+        <item quantity="one">%1$d alarm turned off</item>
+        <item quantity="other">%1$d alarms turned off</item>
+    </plurals>
+
     <plurals name="minutes_count">
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>

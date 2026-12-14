@@ -127,10 +127,10 @@ class RingService : Service() {
             // The app ends one ring, such as a finished timer dismissed from its card. Another
             // ring that is on must keep sounding, so only the named one stops.
             ACTION_STOP -> {
-                val ringing = current
+                val on = current
                 when {
-                    ringing == null -> stopSelf()
-                    ringing.data == request.data -> end()
+                    on == null -> stopSelf()
+                    on.data == request.data -> end()
                 }
             }
 
@@ -173,6 +173,7 @@ class RingService : Service() {
         val note = RingAlert.build(this, ring) ?: return endBeforeRing()
         stopSound()
         current = ring
+        ringing = ring
         this.silenceMinutes = silenceMinutes
         // The note must be up within a few seconds of the start, so it goes first.
         startForeground(ALERT_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -315,6 +316,7 @@ class RingService : Service() {
     }
 
     override fun onDestroy() {
+        ringing = null
         current?.let(::closeScreen)
         stopSound()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -325,6 +327,14 @@ class RingService : Service() {
     }
 
     companion object {
+
+        /**
+         * The ring that sounds now, or null. Requests from other apps, such as "dismiss the
+         * alarm", act on it. The service runs in the app's own process, so this is always current.
+         */
+        @Volatile
+        var ringing: Intent? = null
+            private set
 
         /** The system's own alarm. It carries the alarm or the timer, like a ring intent. */
         internal const val ACTION_RING = "app.time.clock.action.RING"

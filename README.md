@@ -15,9 +15,28 @@ phone, the alarm shows a small card. All alarms and timers come back after a res
 - **Search**: one field for alarms and timers.
 - **Settings**: snooze length, silence after, time format and gradual alarm volume.
 - Light and dark theme.
+- **Voice assistants and other apps** can set an alarm or a timer, turn alarms off, and dismiss
+  or snooze a ring, through Android's standard clock requests.
 
 The app does not draw over other apps. Android decides how to show a ringing alarm, so the app
 needs no special permission for that.
+
+## Voice assistants and other apps
+
+The app answers Android's standard clock requests, the same ones the system's clock app answers.
+Only apps that hold Android's `SET_ALARM` permission, such as voice assistants, can send them.
+
+| Request | What the app does |
+| --- | --- |
+| Set an alarm | Adds the alarm with its time, days, label, vibration and sound, or turns on the same alarm if it is already there. With no time, the new-alarm screen opens. |
+| Set a timer | Starts the timer with its length and name. With no length, the Timer tab opens with the wheels out. |
+| Dismiss an alarm | Stops the alarm that rings. A request that names alarms by time, by label, the next one or all of them turns those off. |
+| Snooze an alarm | Snoozes the alarm that rings, for the length asked or the one in Settings. |
+| Dismiss a timer | Stops the timer that rings. |
+| Show alarms or timers | Opens the Alarm or Timer tab. |
+
+Unless the request asks to skip the app, setting an alarm or a timer also opens its tab. The app
+has no silent alarm, so a request for a silent alarm uses the phone's default sound.
 
 ## Requirements
 
