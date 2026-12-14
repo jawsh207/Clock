@@ -101,6 +101,9 @@ object Timers {
         }.onFailure { Log.w(TAG, "Could not read the stored timers", it) }
     }
 
+    /** The address of [id]'s ring: one per timer, so one timer never replaces another's end. */
+    fun address(id: Long): Uri = Uri.parse("clock://timer/$id")
+
     /** A stable notification id per timer, so one timer never replaces another's notification. */
     fun notificationId(id: Long): Int = (id % Int.MAX_VALUE).toInt()
 
@@ -125,8 +128,7 @@ object Timers {
         0,
         Intent(context, RingService::class.java)
             .setAction(RingService.ACTION_RING)
-            // A different address per timer, so one timer never replaces another's end.
-            .setData(Uri.parse("clock://timer/${timer.id}"))
+            .setData(address(timer.id))
             .putExtra(EXTRA_ID, timer.id)
             .putExtra(EXTRA_LABEL, timer.label),
         RING_FLAGS,
@@ -138,7 +140,7 @@ object Timers {
         0,
         Intent(context, RingReceiver::class.java)
             .setAction(ACTION_RING)
-            .setData(Uri.parse("clock://timer/${timer.id}")),
+            .setData(address(timer.id)),
         RING_FLAGS,
     )
 }

@@ -253,7 +253,7 @@ private fun AskForNotifications() {
 
 /**
  * The bottom tabs, as swipeable pages, as in Contacts: swipe between them or tap the bottom
- * bar. Back from Timer or Stopwatch returns to Alarm. The search bar sits above every tab,
+ * bar. Back from any other tab returns to Clock. The search bar sits above every tab,
  * with the settings shortcut at its end.
  */
 @Composable

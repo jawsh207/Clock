@@ -123,8 +123,8 @@ object Alarms {
     /**
      * Notes that [alarm] rang and was never dismissed, so the alarm list says it was missed. An
      * alarm that rings once has rung for the last time, so it is turned off as well: its switch
-     * must not say it will ring again. The save runs off the main thread, and a failure only
-     * leaves the list as it was.
+     * must not say it will ring again, and any ring the system still holds for it is removed. The
+     * save runs off the main thread, and a failure only leaves the list as it was.
      */
     fun noteMissed(context: Context, alarm: Alarm) {
         val app = context.applicationContext
@@ -134,11 +134,16 @@ object Alarms {
                 val saved = store.get(alarm.id) ?: return@runCatching
                 val once = !saved.repeats && saved.enabled
                 if (!saved.missed || once) store.upsert(saved.copy(enabled = !once, missed = true))
+                // A start of the app or a reboot may have set it again for tomorrow: take that back.
+                if (once) cancel(app, saved)
             }.onFailure { Log.w(TAG, "Could not note the missed alarm", it) }
         }
     }
 
-    /** Puts every alarm back in the system alarm clock. Used after a reboot or a clock change. */
+    /**
+     * Puts every alarm back in the system alarm clock. Used after a reboot or a clock change, and
+     * at each start of the app: the system drops an app's alarms when it is force stopped.
+     */
     suspend fun rescheduleAll(context: Context) {
         runCatching {
             AlarmStore.get(context).alarms.first().forEach { alarm ->

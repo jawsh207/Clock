@@ -26,6 +26,9 @@ when it uses the debug key. Uninstall an earlier build if the signing key change
 - [ ] Dismiss stops it. The alarm list shows the next alarm time.
 - [ ] Dismiss an alarm and stay on the Alarm tab. The line above the alarms counts down to the
       next alarm. It does not stay at "less than a minute".
+- [ ] Turn an alarm off, open it, change its time and tap **Save**. It is on again.
+- [ ] Set an alarm 3 minutes from now. In the phone's settings, force stop the app, then open it
+      again. The alarm still rings on time.
 - [ ] In Settings, set **Silence after** to 1 minute. Let an alarm ring. The sound stops after
       1 minute, not after 5. Set it back to 5 minutes afterwards.
 
@@ -160,6 +163,8 @@ opens. A note shows during the ring.
 - [ ] Pause a running timer, then resume it. The time left is right.
 - [ ] Delete a saved timer. It is gone after the app restarts.
 - [ ] Tap **Dismiss** on a finished timer. It leaves the list.
+- [ ] Use the phone with the app open and let a timer reach 0 while it rings as a small card.
+      Tap **Dismiss** on its card in the Timer tab. The sound stops and the ring note goes.
 
 ## Alarm sound
 
@@ -202,6 +207,13 @@ opens. A note shows during the ring.
       out, and the X button is a separate item that you can tap on its own. Tapping the card
       does not remove the place.
 - [ ] Set the screen reader off again. The other checks need no screen reader.
+
+## App icon
+
+- [ ] The launcher shows a white clock face on deep pink, the same size and style as Contacts,
+      Dialtone and Calendar.
+- [ ] Turn on themed icons in the wallpaper settings. The icon takes the theme's colours like the
+      other apps.
 
 ## Dark mode
 

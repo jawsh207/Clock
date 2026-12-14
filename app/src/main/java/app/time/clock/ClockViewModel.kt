@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.time.clock.alarm.Alarms
+import app.time.clock.alarm.RingService
 import app.time.clock.alarm.Timers
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
@@ -215,8 +217,12 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Removes a timer, running or done, and its notification. */
+    /**
+     * Removes a timer, running or done, and its notification. A done timer may still be ringing,
+     * and its card's Dismiss must stop that sound too, as the ring screen's Dismiss does.
+     */
     fun deleteTimer(timer: Timer) {
+        if (timer.done(SystemClock.elapsedRealtime())) RingService.stopRing(context, Timers.address(timer.id))
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 timerStore.delete(timer.id)
@@ -279,25 +285,28 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        // A timer saved by an older version knows only its wall-clock end, so it gets the phone's
-        // own clock here. One that ended while the app was closed keeps 0.
+        // The system forgets an app's alarms when the app is force stopped, and nothing else
+        // would set them again before the next reboot. So every start puts the alarms and the
+        // running timers back. A timer saved by an older version knows only its wall-clock end,
+        // and gets the phone's own clock here too; one that ended while the app was closed is done.
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                val wall = System.currentTimeMillis()
-                val phone = SystemClock.elapsedRealtime()
-                // The saved list itself, not the screen's copy, which may still be empty here.
-                timerStore.timers.first()
-                    .filter { it.endAt != null && it.endAtElapsed == null }
-                    .forEach { timer ->
-                        val left = (timer.endAt!! - wall).coerceAtLeast(0L)
-                        timerStore.upsert(timer.copy(endAtElapsed = phone + left))
-                    }
+                Alarms.rescheduleAll(context)
+                Timers.rescheduleAll(context, afterReboot = false)
             }
         }
         // The app's only clock. Every tab reads it: the clock face and the next alarm countdown
         // take the minute, and a running timer or stopwatch takes the fast value.
+        // A screen collects these only while it is shown, so with the app in the background no
+        // one does: the clock then waits, instead of waking the phone up to 30 times a second.
+        val watched = combine(
+            _now.subscriptionCount,
+            _minuteNow.subscriptionCount,
+            _stopwatch.subscriptionCount,
+        ) { a, b, c -> a + b + c > 0 }
         viewModelScope.launch {
             while (isActive) {
+                watched.first { it }
                 val wall = System.currentTimeMillis()
                 val clock = SystemClock.elapsedRealtime()
                 val running = timers.value.filter { it.running }

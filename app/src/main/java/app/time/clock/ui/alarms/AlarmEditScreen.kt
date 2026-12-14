@@ -152,7 +152,9 @@ fun AlarmEditScreen(
                             hour = hour,
                             minute = minute,
                             days = days,
-                            enabled = existing?.enabled ?: true,
+                            // Saving means the user wants it to ring, as in the system's clock
+                            // app: an alarm that was off is turned on by the edit.
+                            enabled = true,
                             label = label.trim(),
                             vibrate = vibrate,
                             snooze = snooze,

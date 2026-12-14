@@ -20,6 +20,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import app.time.clock.R
 import app.time.clock.data.Settings
 import app.time.clock.data.SettingsStore
 import kotlinx.coroutines.flow.first
@@ -112,7 +114,7 @@ class RingService : Service() {
             ACTION_START -> {
                 val ring = request.getParcelableExtra(EXTRA_RING, Intent::class.java)
                 if (ring == null) {
-                    end()
+                    endBeforeRing()
                 } else {
                     begin(
                         ring,
@@ -122,11 +124,40 @@ class RingService : Service() {
                 }
             }
 
+            // The app ends one ring, such as a finished timer dismissed from its card. Another
+            // ring that is on must keep sounding, so only the named one stops.
+            ACTION_STOP -> {
+                val ringing = current
+                when {
+                    ringing == null -> stopSelf()
+                    ringing.data == request.data -> end()
+                }
+            }
+
             // A service that is started without a ring is stopped at once, so it never waits
             // for a note that will not come.
-            else -> end()
+            else -> if (current == null) endBeforeRing()
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Stops a start that brings no ring. The service was started as a foreground service, and
+     * Android ends the whole app if such a service stops before it goes to the foreground, so it
+     * goes there for a moment with a quiet note first. A ring that is already on is left alone.
+     */
+    private fun endBeforeRing() {
+        if (current != null) return
+        runCatching {
+            Notifications.createChannels(this)
+            val note = NotificationCompat.Builder(this, Notifications.CHANNEL_RING)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(getString(R.string.app_name))
+                .setSilent(true)
+                .build()
+            startForeground(ALERT_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        }.onFailure { Log.w(TAG, "Could not stop the empty start cleanly", it) }
+        end()
     }
 
     /** The saved settings, or the defaults when they cannot be read in time. */
@@ -136,10 +167,10 @@ class RingService : Service() {
 
     /** Starts one ring, and takes over from an older one. */
     private fun begin(ring: Intent, silenceMinutes: Int, crescendoOn: Boolean) {
-        if (Alarms.fromIntent(ring) == null && Timers.ringingTimer(ring) == null) return end()
+        if (Alarms.fromIntent(ring) == null && Timers.ringingTimer(ring) == null) return endBeforeRing()
         // The app may have been closed since the alarm was set, so its channels are made here.
         Notifications.createChannels(this)
-        val note = RingAlert.build(this, ring) ?: return end()
+        val note = RingAlert.build(this, ring) ?: return endBeforeRing()
         stopSound()
         current = ring
         this.silenceMinutes = silenceMinutes
@@ -299,6 +330,7 @@ class RingService : Service() {
         internal const val ACTION_RING = "app.time.clock.action.RING"
 
         private const val ACTION_START = "app.time.clock.action.RING_START"
+        private const val ACTION_STOP = "app.time.clock.action.RING_STOP"
         private const val EXTRA_RING = "app.time.clock.extra.RING"
         private const val EXTRA_SILENCE = "app.time.clock.extra.SILENCE"
         private const val EXTRA_CRESCENDO = "app.time.clock.extra.CRESCENDO"
@@ -321,6 +353,16 @@ class RingService : Service() {
          */
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, RingService::class.java)) }
+        }
+
+        /**
+         * Ends the ring at [address] only, if it is the one sounding now; any other ring goes on.
+         * It is called from the app's own screen, which may start a plain service.
+         */
+        fun stopRing(context: Context, address: Uri) {
+            val intent = Intent(context, RingService::class.java).setAction(ACTION_STOP).setData(address)
+            runCatching { context.startService(intent) }
+                .onFailure { Log.w(TAG, "Could not stop the ring", it) }
         }
     }
 }
