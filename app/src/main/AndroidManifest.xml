@@ -83,6 +83,18 @@
             android:directBootAware="true"
             android:exported="false" />
 
+        <!-- The buttons of the running timer and stopwatch notifications. -->
+        <receiver
+            android:name=".alarm.RunningReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <!-- Shows the upcoming-alarm note, and carries its "Dismiss now". -->
+        <receiver
+            android:name=".alarm.UpcomingReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
         <!-- Plays the ring sound and keeps the note up until the ring ends. -->
         <service
             android:name=".alarm.RingService"

@@ -136,6 +136,7 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
     val use24 = TimeText.use24Hour(context, settings.timeFormat)
     val timers by viewModel.timers.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
+    val offeredZones by viewModel.offeredZones.collectAsStateWithLifecycle()
 
     when (val screen = stack.last()) {
         Screen.Home -> Home(
@@ -185,10 +186,15 @@ fun ClockApp(intent: Intent?, viewModel: ClockViewModel = viewModel()) {
 
         Screen.Settings -> SettingsScreen(
             settings = settings,
+            zones = offeredZones,
             onSnoozeMinutes = viewModel::setSnoozeMinutes,
             onSilenceAfterMinutes = viewModel::setSilenceAfterMinutes,
             onTimeFormat = viewModel::setTimeFormat,
             onCrescendo = viewModel::setCrescendo,
+            onVolumeButtons = viewModel::setVolumeButtons,
+            onTimerSound = viewModel::setTimerSound,
+            onAutoHomeClock = viewModel::setAutoHomeClock,
+            onHomeZone = viewModel::setHomeZone,
             onBack = back,
         )
     }
@@ -245,6 +251,7 @@ private fun requestedTab(intent: Intent?): Tab? = when {
     intent?.action == AlarmClock.ACTION_SHOW_ALARMS -> Tab.Alarm
     intent?.action == AlarmClock.ACTION_SHOW_TIMERS -> Tab.Timer
     intent?.getStringExtra(Timers.EXTRA_TAB) == Timers.TAB_TIMER -> Tab.Timer
+    intent?.getStringExtra(Timers.EXTRA_TAB) == Timers.TAB_STOPWATCH -> Tab.Stopwatch
     else -> null
 }
 
@@ -300,6 +307,7 @@ private fun Home(
 
     val places by viewModel.places.collectAsStateWithLifecycle()
     val offeredZones by viewModel.offeredZones.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     // The clock face and the next alarm need only the minute.
     val minuteNow by viewModel.minuteNow.collectAsStateWithLifecycle()
@@ -353,6 +361,8 @@ private fun Home(
                     offeredZones = offeredZones,
                     now = minuteNow,
                     use24 = use24,
+                    autoHomeClock = settings.autoHomeClock,
+                    homeZone = settings.homeZone,
                     contentPadding = padding,
                     onAdd = viewModel::addPlace,
                     onRemove = viewModel::removePlace,
@@ -374,6 +384,7 @@ private fun Home(
                             onFullScreenMissing()
                         }
                     },
+                    onSkip = viewModel::setSkipNext,
                     onAdd = { open(Screen.EditAlarm(null)) },
                     highlight = (landing as? Landing.OnAlarm)?.id,
                 )
@@ -391,6 +402,8 @@ private fun Home(
                     onDeletePreset = viewModel::deletePreset,
                     onPause = viewModel::pauseTimer,
                     onResume = viewModel::resumeTimer,
+                    onAddMinute = viewModel::addMinute,
+                    onReset = viewModel::resetTimer,
                     onDelete = viewModel::deleteTimer,
                     highlightTimer = (landing as? Landing.OnTimer)?.id,
                     highlightPreset = (landing as? Landing.OnPreset)?.preset,

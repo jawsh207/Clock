@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Snooze
@@ -51,6 +53,7 @@ import app.time.clock.data.Alarm
 import app.time.clock.data.Settings
 import app.time.clock.data.SettingsStore
 import app.time.clock.data.Timer
+import app.time.clock.data.VolumeButtons
 import app.time.clock.ui.theme.ClockTheme
 import app.time.clock.util.TimeText
 import kotlinx.coroutines.CoroutineScope
@@ -130,7 +133,7 @@ class RingActivity : ComponentActivity() {
                         onDismiss = ::dismiss,
                     )
                 } else {
-                    TimerRingScreen(label = timer?.label.orEmpty(), onDismiss = ::dismiss)
+                    TimerRingScreen(label = timer?.label.orEmpty(), onAddMinute = ::addMinute, onDismiss = ::dismiss)
                 }
             }
         }
@@ -165,6 +168,47 @@ class RingActivity : ComponentActivity() {
                 .onFailure { Log.w(TAG, "Could not set the snooze", it) }
         }
         finish()
+    }
+
+    /** Stops the ring, and the timer counts down one more minute. */
+    private fun addMinute() {
+        RingAlert.cancel(applicationContext)
+        val finished = timer ?: return finish()
+        afterClose.launch {
+            runCatching { TimerActions.addMinute(applicationContext, finished.id) }
+                .onFailure { Log.w(TAG, "Could not add a minute", it) }
+        }
+        finish()
+    }
+
+    /**
+     * The volume buttons do what Settings says while an alarm rings: change the volume, as
+     * before, or snooze or dismiss it. Snooze only works for an alarm that may snooze; otherwise
+     * the buttons keep changing the volume, so a press never ends an alarm the user did not ask
+     * to end. A timer always keeps the volume.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (!volumeKey) return super.onKeyDown(keyCode, event)
+        val ringing = alarm ?: return super.onKeyDown(keyCode, event)
+        val choice = settings?.volumeButtons ?: return super.onKeyDown(keyCode, event)
+        when {
+            choice == VolumeButtons.Dismiss -> if (event.repeatCount == 0) dismiss()
+            choice == VolumeButtons.Snooze && ringing.snooze -> if (event.repeatCount == 0) snooze()
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
+
+    /** The release of a button that ended the ring must not change the volume either. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        val ends = when (settings?.volumeButtons) {
+            VolumeButtons.Dismiss -> alarm != null
+            VolumeButtons.Snooze -> alarm?.snooze == true
+            else -> false
+        }
+        return if (volumeKey && ends) true else super.onKeyUp(keyCode, event)
     }
 
     override fun onDestroy() {
@@ -240,9 +284,9 @@ private fun AlarmRingScreen(
     )
 }
 
-/** The ringing screen for a finished timer: "Time's up", its name, and Dismiss. */
+/** The ringing screen for a finished timer: "Time's up", its name, +1 min and Dismiss. */
 @Composable
-private fun TimerRingScreen(label: String, onDismiss: () -> Unit) {
+private fun TimerRingScreen(label: String, onAddMinute: () -> Unit, onDismiss: () -> Unit) {
     RingPage(
         icon = {
             Icon(
@@ -255,6 +299,11 @@ private fun TimerRingScreen(label: String, onDismiss: () -> Unit) {
         title = stringResource(R.string.timer_done_title),
         body = label.ifBlank { stringResource(R.string.timer) },
         buttons = {
+            FilledTonalButton(onClick = onAddMinute, modifier = Modifier.weight(1f).height(64.dp)) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.plus_minute))
+            }
             Button(onClick = onDismiss, modifier = Modifier.weight(1f).height(64.dp), shape = CircleShape) {
                 Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))

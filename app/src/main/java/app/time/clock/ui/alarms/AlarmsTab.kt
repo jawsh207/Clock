@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,8 @@ import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.highlightCard
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.util.TimeText
+import java.util.Calendar
+import java.util.Locale
 
 /**
  * The Alarm tab: every alarm in one grouped card, each with its time, its days and a switch.
@@ -47,6 +50,7 @@ fun AlarmsTab(
     contentPadding: PaddingValues,
     onOpen: (Long) -> Unit,
     onToggle: (Alarm, Boolean) -> Unit,
+    onSkip: (Alarm, Boolean) -> Unit,
     onAdd: () -> Unit,
     highlight: Long?,
 ) {
@@ -79,10 +83,12 @@ fun AlarmsTab(
                     AlarmRow(
                         alarm = alarm,
                         use24 = use24,
+                        now = now,
                         shape = segmentShape(index, alarms.size),
                         highlighted = alarm.id == highlight,
                         onOpen = { onOpen(alarm.id) },
                         onToggle = { onToggle(alarm, it) },
+                        onSkip = { onSkip(alarm, it) },
                     )
                     Spacer(Modifier.height(SEGMENT_GAP))
                 }
@@ -96,11 +102,15 @@ fun AlarmsTab(
 private fun AlarmRow(
     alarm: Alarm,
     use24: Boolean,
+    now: Long,
     shape: Shape,
     highlighted: Boolean,
     onOpen: () -> Unit,
     onToggle: (Boolean) -> Unit,
+    onSkip: (Boolean) -> Unit,
 ) {
+    // A repeating alarm can skip its next ring and keep the rest, as "Dismiss now" does.
+    val skipping = alarm.skipAt?.takeIf { alarm.enabled && alarm.repeats && it > now }
     Surface(
         onClick = onOpen,
         shape = shape,
@@ -132,8 +142,30 @@ private fun AlarmRow(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
+                if (alarm.enabled && alarm.repeats) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (skipping != null) {
+                            Text(
+                                stringResource(R.string.skipping_day, dayName(skipping)),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            TextButton(onClick = { onSkip(false) }) { Text(stringResource(R.string.undo)) }
+                        } else {
+                            TextButton(
+                                onClick = { onSkip(true) },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                            ) { Text(stringResource(R.string.skip_next)) }
+                        }
+                    }
+                }
             }
             Switch(checked = alarm.enabled, onCheckedChange = onToggle)
         }
     }
 }
+
+/** The short name of the day that [time] falls on, such as "Tue". */
+private fun dayName(time: Long): String =
+    Calendar.getInstance().apply { timeInMillis = time }
+        .getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault()).orEmpty()

@@ -40,9 +40,20 @@ object Alarms {
     const val EXTRA_VIBRATE = "app.time.clock.extra.VIBRATE"
     const val EXTRA_SNOOZE = "app.time.clock.extra.SNOOZE"
     const val EXTRA_SOUND = "app.time.clock.extra.SOUND"
+    const val EXTRA_SKIP = "app.time.clock.extra.SKIP"
 
-    /** When [alarm] next rings, in milliseconds since 1970, or null when it is off. */
+    /**
+     * When [alarm] next rings, in milliseconds since 1970, or null when it is off. A ring the
+     * user skipped is passed over, so the one after it is next.
+     */
     fun nextTrigger(alarm: Alarm, now: Long = System.currentTimeMillis()): Long? {
+        val first = firstTrigger(alarm, now) ?: return null
+        val skip = alarm.skipAt ?: return first
+        return if (first == skip) firstTrigger(alarm, skip) else first
+    }
+
+    /** The next ring of [alarm] after [now], skipped or not. */
+    fun firstTrigger(alarm: Alarm, now: Long = System.currentTimeMillis()): Long? {
         if (!alarm.enabled) return null
         val calendar = Calendar.getInstance().apply {
             timeInMillis = now
@@ -72,6 +83,7 @@ object Alarms {
             return
         }
         set(context, alarm, at, "clock://alarm/${alarm.id}")
+        Upcoming.arm(context, alarm, at)
     }
 
     /**
@@ -83,6 +95,7 @@ object Alarms {
         // A minute ahead, so the ring that just fired is never set again.
         val at = nextTrigger(alarm.copy(enabled = true), System.currentTimeMillis() + 60_000L) ?: return
         set(context, alarm, at, "clock://alarm/${alarm.id}")
+        Upcoming.arm(context, alarm, at)
     }
 
     /**
@@ -104,8 +117,12 @@ object Alarms {
         }.onFailure { Notifications.refused(context, R.string.alarm_not_set, it) }
     }
 
-    /** Removes [alarm]'s pending ring, any snooze of it, and any name an older version left. */
+    /**
+     * Removes [alarm]'s pending ring, any snooze of it, its upcoming-alarm note, and any name an
+     * older version left.
+     */
     fun cancel(context: Context, alarm: Alarm) {
+        Upcoming.disarm(context, alarm.id)
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         listOf("clock://alarm/${alarm.id}", "clock://snooze/${alarm.id}").forEach { address ->
             manager.cancel(ring(context, alarm, address))
@@ -164,6 +181,7 @@ object Alarms {
             vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true),
             snooze = intent.getBooleanExtra(EXTRA_SNOOZE, true),
             sound = intent.getStringExtra(EXTRA_SOUND)?.takeIf { it.isNotBlank() },
+            skipAt = if (intent.hasExtra(EXTRA_SKIP)) intent.getLongExtra(EXTRA_SKIP, 0L) else null,
         )
     }
 
@@ -207,6 +225,8 @@ object Alarms {
             putExtra(EXTRA_VIBRATE, alarm.vibrate)
             putExtra(EXTRA_SNOOZE, alarm.snooze)
             alarm.sound?.let { putExtra(EXTRA_SOUND, it) }
+            // A skipped ring is carried along, so the next day that keepNext sets passes it too.
+            alarm.skipAt?.let { putExtra(EXTRA_SKIP, it) }
         }
 
     /** The receiver intent of an older version, kept only so its alarms can be cancelled. */
@@ -242,6 +262,8 @@ class BootReceiver : BroadcastReceiver() {
                 runBlocking {
                     Alarms.rescheduleAll(context)
                     Timers.rescheduleAll(context, afterReboot = boot)
+                    // A clock change leaves the stopwatch alone: it counts on the phone's clock.
+                    StopwatchActions.restore(context, afterReboot = boot)
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not put the alarms and timers back", error)

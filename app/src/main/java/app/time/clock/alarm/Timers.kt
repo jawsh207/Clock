@@ -33,11 +33,12 @@ object Timers {
 
     const val EXTRA_TAB = "app.time.clock.extra.TAB"
     const val TAB_TIMER = "timer"
+    const val TAB_STOPWATCH = "stopwatch"
 
     private const val EXTRA_ID = "app.time.clock.extra.TIMER_ID"
     private const val EXTRA_LABEL = "app.time.clock.extra.TIMER_LABEL"
 
-    /** Sets the end of [timer], which must be running. */
+    /** Sets the end of [timer], which must be running, and shows its ticking notification. */
     fun schedule(context: Context, timer: Timer) {
         val endAt = endOnPhoneClock(timer) ?: return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
@@ -45,6 +46,7 @@ object Timers {
         // The phone's own clock keeps counting while the wall clock is changed, so a countdown
         // keeps its length when the user sets the time or the time zone.
         runCatching { manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, endAt, operation) }
+            .onSuccess { RunningNotes.showTimer(context, timer.copy(endAtElapsed = endAt)) }
             .onFailure { Notifications.refused(context, R.string.timer_not_set, it) }
     }
 
@@ -79,7 +81,11 @@ object Timers {
             val wall = System.currentTimeMillis()
             val phone = SystemClock.elapsedRealtime()
             store.timers.first().forEach { timer ->
-                if (timer.endAt == null && timer.endAtElapsed == null) return@forEach
+                if (timer.endAt == null && timer.endAtElapsed == null) {
+                    // A paused timer gets its notification back.
+                    RunningNotes.showTimer(context, timer)
+                    return@forEach
+                }
                 val endElapsed = timer.endAtElapsed
                 val left = if (afterReboot || endElapsed == null) {
                     (timer.endAt ?: 0L) - wall
@@ -172,6 +178,8 @@ object Notifications {
     /** Makes the channels. Calling it again only updates them. */
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        RunningNotes.createChannel(context)
+        Upcoming.createChannel(context)
         // The ring screen plays the alarm sound in a loop, so the note itself stays quiet.
         val channel = NotificationChannel(
             CHANNEL_TIMER,

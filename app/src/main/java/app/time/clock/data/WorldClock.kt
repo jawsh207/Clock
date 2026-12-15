@@ -97,3 +97,15 @@ fun dayDifference(now: Long, zone: ZoneId, home: ZoneId): Int {
     val here = Instant.ofEpochMilli(now).atZone(home).toLocalDate()
     return there.compareTo(here).coerceIn(-1, 1)
 }
+
+/**
+ * The home time zone the Clock tab adds, or null when it adds none: the setting is off, there is
+ * no home yet, or the phone's zone keeps home's time at [now]. Zones are compared by their offset
+ * now, as on the system's clock app, so a neighbouring zone with the same time adds nothing.
+ */
+fun awayHomeZone(auto: Boolean, homeId: String?, phone: ZoneId, now: Long): ZoneId? {
+    if (!auto || homeId.isNullOrBlank()) return null
+    val home = runCatching { ZoneId.of(homeId) }.getOrNull() ?: return null
+    val instant = java.time.Instant.ofEpochMilli(now)
+    return home.takeIf { it.rules.getOffset(instant) != phone.rules.getOffset(instant) }
+}
