@@ -69,7 +69,8 @@ fun NightClock(now: Long, use24: Boolean, nextAlarm: Long?, modifier: Modifier =
         val shift by animateIntOffsetAsState(target, tween(durationMillis = 2_000), label = "shift")
         // As wide as fits: most of the width, or less on a wide, short screen. The digits are
         // about three times as wide as they are tall.
-        val clockWidth = minOf(maxWidth * 0.78f, maxHeight * 0.45f * 3f)
+        // On a 12-hour face, AM or PM needs room beside the digits.
+        val clockWidth = minOf(maxWidth * (if (use24) 0.78f else 0.66f), maxHeight * 0.45f * 3f)
 
         Column(
             Modifier.align(Alignment.Center).offset { shift }.padding(24.dp),
@@ -90,6 +91,8 @@ fun NightClock(now: Long, use24: Boolean, nextAlarm: Long?, modifier: Modifier =
                         if (hour24 < 12) amText() else pmText(),
                         style = MaterialTheme.typography.titleLarge,
                         color = lit,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

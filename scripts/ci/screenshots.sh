@@ -76,7 +76,9 @@ ALARM=android.intent.extra.alarm
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 
 set_zone() {
-  adb shell cmd alarm set-timezone "$1" > /dev/null 2>&1 || adb shell setprop persist.sys.timezone "$1"
+  adb shell settings put global auto_time_zone 0
+  adb shell cmd time_zone_detector suggest_manual_time_zone --zone_id "$1" \
+    || adb shell setprop persist.sys.timezone "$1"
   sleep 2
 }
 
@@ -95,7 +97,8 @@ sleep 6
 set_alarm() { # hour minute label days(comma list or empty)
   local days=()
   [ -n "$4" ] && days=(--eial "$ALARM.DAYS" "$4")
-  adb shell am start -a android.intent.action.SET_ALARM \
+  # Named outright: the emulator has another clock app, which would bring up a chooser.
+  adb shell am start -n "$PKG/.api.ApiActivity" -a android.intent.action.SET_ALARM \
     --ei "$ALARM.HOUR" "$1" --ei "$ALARM.MINUTES" "$2" --es "$ALARM.MESSAGE" "'$3'" \
     "${days[@]}" --ez "$ALARM.SKIP_UI" true > /dev/null || echo "::warning::Couldn't set the $1:$2 alarm."
   sleep 2
@@ -104,14 +107,17 @@ set_alarm 6 30 "Morning run" 2,3,4,5,6
 set_alarm 7 45 "Work" 2,3,4,5,6
 set_alarm 9 0 "Weekend" 1,7
 set_alarm 14 15 "Pick up kids" ""
-adb shell am start -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 1500 --es "$ALARM.MESSAGE" "Pasta" --ez "$ALARM.SKIP_UI" true > /dev/null
+adb shell am start -n "$PKG/.api.ApiActivity" -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 1500 --es "$ALARM.MESSAGE" "Pasta" --ez "$ALARM.SKIP_UI" true > /dev/null
 sleep 2
-adb shell am start -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 420 --es "$ALARM.MESSAGE" "Eggs" --ez "$ALARM.SKIP_UI" true > /dev/null
+adb shell am start -n "$PKG/.api.ApiActivity" -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 420 --es "$ALARM.MESSAGE" "Eggs" --ez "$ALARM.SKIP_UI" true > /dev/null
 sleep 3
 
-# Away from home, in Paris: the Clock tab adds the home time.
+# Away from home, in Paris: the Clock tab adds the home time. The app is restarted so it reads
+# the new zone; its start puts the alarms and timers back.
 set_zone Europe/Paris
+adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+sleep 4
 sleep 3
 tap Clock && sleep 3 && shot clock
 tap Alarm && sleep 3 && shot alarms
@@ -140,7 +146,7 @@ if tap Settings; then
 fi
 
 # A timer's ring screen: a short timer, then the screen goes off and the ring turns it on.
-adb shell am start -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 8 --es "$ALARM.MESSAGE" "Tea" --ez "$ALARM.SKIP_UI" true > /dev/null
+adb shell am start -n "$PKG/.api.ApiActivity" -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 8 --es "$ALARM.MESSAGE" "Tea" --ez "$ALARM.SKIP_UI" true > /dev/null
 sleep 2
 adb shell input keyevent KEYCODE_SLEEP
 sleep 12
