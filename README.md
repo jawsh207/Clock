@@ -7,6 +7,16 @@ standard Android APIs: no Google services and no internet.
 The alarm rings full screen when the phone is locked or its screen is off. When you use the
 phone, the alarm shows a small card. All alarms and timers come back after a restart.
 
+## Screenshots
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="The time here and at home, and your places"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Alarms"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Timers">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Timers and the stopwatch in the notification shade"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="200" alt="A finished timer"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="200" alt="The screen saver">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="200" alt="Stopwatch"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="200" alt="Alarms in dark mode"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="200" alt="Settings">
+
+Taken on an emulator by the Screenshots workflow (`.github/workflows/screenshots.yml`).
+
 ## Features
 
 - **Clock**: your own time, plus a list of places in other time zones. Away from home, your home
