@@ -5,19 +5,25 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.time.clock.alarm.Alarms
-import app.time.clock.alarm.RingService
+import app.time.clock.alarm.StopwatchActions
+import app.time.clock.alarm.TimerActions
 import app.time.clock.alarm.Timers
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
 import app.time.clock.data.Settings
 import app.time.clock.data.SettingsStore
+import app.time.clock.data.Stopwatch
+import app.time.clock.data.StopwatchStore
 import app.time.clock.data.TimeFormat
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerPreset
 import app.time.clock.data.TimerStore
+import app.time.clock.data.VolumeButtons
 import app.time.clock.data.WorldClockStore
 import app.time.clock.data.defaultZones
 import app.time.clock.data.zoneIds
+import app.time.clock.widget.ClockWidgets
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +34,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +100,14 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setEnabled(alarm: Alarm, enabled: Boolean) = save(alarm.copy(enabled = enabled))
+    /** A skip is for the ring that was next; switching the alarm off or on starts fresh. */
+    fun setEnabled(alarm: Alarm, enabled: Boolean) = save(alarm.copy(enabled = enabled, skipAt = null))
+
+    /** Skips the next ring of a repeating alarm, or takes the skip back. */
+    fun setSkipNext(alarm: Alarm, skip: Boolean) {
+        val next = Alarms.nextTrigger(alarm.copy(skipAt = null))
+        save(alarm.copy(skipAt = if (skip) next else null))
+    }
 
     fun delete(alarm: Alarm) {
         viewModelScope.launch {
@@ -124,6 +136,22 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setCrescendo(on) }
     }
 
+    fun setTimerSound(sound: String?) {
+        viewModelScope.launch { settingsStore.setTimerSound(sound) }
+    }
+
+    fun setVolumeButtons(choice: VolumeButtons) {
+        viewModelScope.launch { settingsStore.setVolumeButtons(choice) }
+    }
+
+    fun setAutoHomeClock(on: Boolean) {
+        viewModelScope.launch { settingsStore.setAutoHomeClock(on) }
+    }
+
+    fun setHomeZone(zone: String) {
+        viewModelScope.launch { settingsStore.setHomeZone(zone) }
+    }
+
     // Timers: the saved list, and the time the screens count down from.
 
     val timers: StateFlow<List<Timer>> = timerStore.timers
@@ -142,63 +170,32 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val _minuteNow = MutableStateFlow(minuteOf(System.currentTimeMillis()))
     val minuteNow: StateFlow<Long> = _minuteNow.asStateFlow()
 
-    /** Timer ids are never reused, even when two timers start in the same millisecond. */
-    private var lastTimerId = 0L
-
-    private fun nextTimerId(): Long {
-        lastTimerId = maxOf(System.currentTimeMillis(), lastTimerId + 1)
-        return lastTimerId
-    }
-
     /** Starts a new timer with a saved name, and hands its end to the system. */
     fun startTimer(label: String, totalMillis: Long) {
         if (totalMillis <= 0L) return
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val phone = SystemClock.elapsedRealtime()
-            val timer = Timer(
-                id = nextTimerId(),
-                label = label.trim(),
-                totalMillis = totalMillis,
-                endAt = now + totalMillis,
-                endAtElapsed = phone + totalMillis,
-            )
-            _now.value = phone
-            withContext(Dispatchers.IO) {
-                timerStore.upsert(timer)
-                Timers.schedule(context, timer)
-            }
-        }
+        _now.value = SystemClock.elapsedRealtime()
+        timerWork { TimerActions.start(context, label, totalMillis) }
     }
 
-    fun pauseTimer(timer: Timer) {
-        viewModelScope.launch {
-            val left = timer.remaining(SystemClock.elapsedRealtime())
-            if (left <= 0L) return@launch
-            val paused = timer.copy(endAt = null, endAtElapsed = null, remainingMillis = left)
-            withContext(Dispatchers.IO) {
-                timerStore.upsert(paused)
-                Timers.cancel(context, timer)
-            }
-        }
-    }
+    fun pauseTimer(timer: Timer) = timerWork { TimerActions.pause(context, timer.id) }
 
     fun resumeTimer(timer: Timer) {
-        viewModelScope.launch {
-            if (timer.running || timer.remainingMillis <= 0L) return@launch
-            val now = System.currentTimeMillis()
-            val phone = SystemClock.elapsedRealtime()
-            val resumed = timer.copy(
-                endAt = now + timer.remainingMillis,
-                endAtElapsed = phone + timer.remainingMillis,
-                remainingMillis = 0L,
-            )
-            _now.value = phone
-            withContext(Dispatchers.IO) {
-                timerStore.upsert(resumed)
-                Timers.schedule(context, resumed)
-            }
-        }
+        _now.value = SystemClock.elapsedRealtime()
+        timerWork { TimerActions.resume(context, timer.id) }
+    }
+
+    /** One more minute; a done timer counts down a new minute. */
+    fun addMinute(timer: Timer) {
+        _now.value = SystemClock.elapsedRealtime()
+        timerWork { TimerActions.addMinute(context, timer.id) }
+    }
+
+    /** Back to its full length, paused. */
+    fun resetTimer(timer: Timer) = timerWork { TimerActions.reset(context, timer.id) }
+
+    /** Saving and the system alarm calls are slow: they run off the main thread. */
+    private fun timerWork(block: suspend () -> Unit) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { block() } }
     }
 
     /** Saves the picked name and length, so the timer can be started again later. */
@@ -221,50 +218,31 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
      * Removes a timer, running or done, and its notification. A done timer may still be ringing,
      * and its card's Dismiss must stop that sound too, as the ring screen's Dismiss does.
      */
-    fun deleteTimer(timer: Timer) {
-        if (timer.done(SystemClock.elapsedRealtime())) RingService.stopRing(context, Timers.address(timer.id))
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                timerStore.delete(timer.id)
-                Timers.cancel(context, timer)
-            }
-        }
-    }
+    fun deleteTimer(timer: Timer) = timerWork { TimerActions.delete(context, timer) }
 
     // Stopwatch
+
+    /**
+     * The saved stopwatch: it lives in storage, so its notification's buttons and a closed app
+     * see the same one. The screen's copy is [stopwatch], moved on by the clock below.
+     */
+    private val savedStopwatch: StateFlow<Stopwatch> = StopwatchStore.get(context).stopwatch
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Stopwatch())
 
     private val _stopwatch = MutableStateFlow(StopwatchState())
     val stopwatch: StateFlow<StopwatchState> = _stopwatch.asStateFlow()
 
-    private var stopwatchBase = 0L
-    private var stopwatchStartedAt = 0L
+    fun startStopwatch() = timerWork { StopwatchActions.start(context) }
 
-    fun startStopwatch() {
-        if (_stopwatch.value.running) return
-        stopwatchStartedAt = SystemClock.elapsedRealtime()
-        _stopwatch.update { it.copy(running = true) }
-    }
+    fun pauseStopwatch() = timerWork { StopwatchActions.pause(context) }
 
-    fun pauseStopwatch() {
-        if (!_stopwatch.value.running) return
-        stopwatchBase = stopwatchElapsed()
-        _stopwatch.update { it.copy(elapsedMillis = stopwatchBase, running = false) }
-    }
-
-    fun resetStopwatch() {
-        stopwatchBase = 0L
-        _stopwatch.value = StopwatchState()
-    }
+    fun resetStopwatch() = timerWork { StopwatchActions.reset(context) }
 
     /** Adds a lap at the current time. Laps are split apart when they are shown. */
-    fun lap() {
-        if (!_stopwatch.value.running) return
-        val total = stopwatchElapsed()
-        _stopwatch.update { it.copy(laps = it.laps + total) }
-    }
+    fun lap() = timerWork { StopwatchActions.lap(context) }
 
-    private fun stopwatchElapsed(): Long =
-        stopwatchBase + if (_stopwatch.value.running) SystemClock.elapsedRealtime() - stopwatchStartedAt else 0L
+    private fun stopwatchState(saved: Stopwatch, phone: Long) =
+        StopwatchState(elapsedMillis = saved.elapsed(phone), running = saved.running, laps = saved.laps)
 
     /**
      * Ids of the timers that are already written down as done. A timer id is never used again, so
@@ -293,7 +271,16 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 Alarms.rescheduleAll(context)
                 Timers.rescheduleAll(context, afterReboot = false)
+                StopwatchActions.restore(context, afterReboot = false)
+                // The first start's own time zone is home, for the automatic home clock.
+                settingsStore.keepFirstHomeZone(ZoneId.systemDefault().id)
+                // A new version may draw its widgets differently: redraw any that are placed.
+                ClockWidgets.refreshSoon(context)
             }
+        }
+        // A change saved by the notification's buttons shows at once, also while paused.
+        viewModelScope.launch {
+            savedStopwatch.collect { _stopwatch.value = stopwatchState(it, SystemClock.elapsedRealtime()) }
         }
         // The app's only clock. Every tab reads it: the clock face and the next alarm countdown
         // take the minute, and a running timer or stopwatch takes the fast value.
@@ -315,14 +302,14 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                 if (running.isNotEmpty()) _now.value = clock
                 // A StateFlow drops the same value, so this only reaches the screens on a new minute.
                 _minuteNow.value = minuteOf(wall)
-                if (_stopwatch.value.running) {
-                    _stopwatch.update { it.copy(elapsedMillis = stopwatchElapsed()) }
+                if (savedStopwatch.value.running) {
+                    _stopwatch.value = stopwatchState(savedStopwatch.value, clock)
                 }
                 // Fast for the stopwatch, steady for a countdown, and a walk to the next whole
                 // second while nothing runs, so the minute turns over on time.
                 delay(
                     when {
-                        _stopwatch.value.running -> 33
+                        savedStopwatch.value.running -> 33
                         running.isNotEmpty() -> 200
                         else -> 1_000L - wall % 1_000L
                     },

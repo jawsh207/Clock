@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The analog clock widget's minute hand: long and thinner, in the accent colour. The same size as the face, pointing up from its centre: the clock turns it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="400dp"
+    android:viewportWidth="400"
+    android:viewportHeight="400">
+    <path
+        android:pathData="M200,212L200,50"
+        android:strokeWidth="16"
+        android:strokeColor="@color/widget_minute_hand"
+        android:strokeLineCap="round" />
+</vector>

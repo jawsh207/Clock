@@ -12,3 +12,6 @@ This product includes:
 - The launcher icon's clock glyph, from GrapheneOS Clock
   (https://github.com/GrapheneOS/platform_packages_apps_DeskClock), Copyright (C) 2021 Google Inc.,
   under the Apache License 2.0. Modified: filled white instead of black.
+
+- The alarm icon in the widgets, from Material Symbols (https://github.com/google/material-design-icons),
+  Copyright Google LLC, under the Apache License 2.0.

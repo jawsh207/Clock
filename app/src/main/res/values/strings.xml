@@ -130,6 +130,52 @@
     <string name="format_12">12-hour</string>
     <string name="format_24">24-hour</string>
 
+    <!-- Settings added with the volume buttons, timer sound and home clock -->
+    <string name="settings_alarms_timers">Alarms and timers</string>
+    <string name="settings_volume_buttons">Volume buttons on a ringing alarm</string>
+    <string name="volume_buttons_volume">Change volume</string>
+    <string name="settings_timer_sound">Timer sound</string>
+    <string name="settings_auto_home">Automatic home clock</string>
+    <string name="settings_auto_home_body">In another time zone, also show the time at home</string>
+    <string name="settings_home_zone">Home time zone</string>
+    <string name="home_time">Home</string>
+    <string name="night_clock">Clock</string>
+
+    <!-- Home screen widgets: names and descriptions in the launcher's widget picker -->
+    <string name="widget_digital">Digital clock</string>
+    <string name="widget_digital_description">The time, as large as fits, with the date and your next alarm.</string>
+    <string name="widget_analog">Analog clock</string>
+    <string name="widget_analog_description">A clock face in your wallpaper\'s colours.</string>
+    <string name="widget_next_alarm">Next alarm</string>
+    <string name="widget_next_alarm_description">When your next alarm rings. Tap to see your alarms.</string>
+    <string name="widget_world">World clocks</string>
+    <string name="widget_world_description">The time in your places from the Clock tab.</string>
+    <!-- Sample text for the widget picker's previews -->
+    <string name="widget_sample_alarm">Tue 6:30 AM</string>
+    <string name="widget_sample_day">Tue</string>
+    <string name="widget_sample_time">6:30 AM</string>
+    <string name="widget_sample_label">Morning run</string>
+    <string name="settings_screen_saver">Screen saver</string>
+    <string name="settings_screen_saver_body">A bedside clock while the phone charges. Pick Clock in the phone\'s screen saver settings</string>
+
+    <!-- The note before an alarm rings, and skipping one ring -->
+    <string name="channel_upcoming">Upcoming alarms</string>
+    <string name="channel_upcoming_description">Shows an alarm two hours before it rings, so you can dismiss it early. Makes no sound.</string>
+    <string name="upcoming_alarm">Upcoming alarm</string>
+    <string name="dismiss_now">Dismiss now</string>
+    <string name="skip_next">Skip next</string>
+    <string name="skipping_day">Skipping %1$s</string>
+    <string name="undo">Undo</string>
+
+    <!-- Running timers and the stopwatch in the notification shade -->
+    <string name="channel_running">Running timers and stopwatch</string>
+    <string name="channel_running_description">Shows a running timer or the stopwatch, with buttons to pause, add a minute or lap. Makes no sound.</string>
+    <string name="plus_minute">+1 min</string>
+    <plurals name="laps_count">
+        <item quantity="one">%1$d lap</item>
+        <item quantity="other">%1$d laps</item>
+    </plurals>
+
     <!-- What a request from a voice assistant or another app did -->
     <string name="timer_set_for">Timer set for %1$s</string>
     <string name="alarm_dismissed">Alarm dismissed</string>

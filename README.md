@@ -8,13 +8,20 @@ phone, the alarm shows a small card. All alarms and timers come back after a res
 
 ## Features
 
-- **Clock**: your own time, plus a list of places in other time zones.
-- **Alarm**: one alarm or a repeat alarm, with label, sound, vibration and snooze.
-- **Timer**: several timers at the same time, and saved timers for the times you use often.
+- **Clock**: your own time, plus a list of places in other time zones. Away from home, your home
+  time shows too.
+- **Alarm**: one alarm or a repeat alarm, with label, sound, vibration and snooze. Two hours
+  before an alarm, a quiet note offers **Dismiss now**; a repeating alarm can skip its next ring.
+- **Timer**: several timers at the same time, saved timers, and **+1 min**.
 - **Stopwatch**: start, pause, lap and reset.
+- **Notifications** for a running timer and the stopwatch, ticking on their own, with buttons to
+  pause, add a minute, lap or reset.
+- **Screen saver**: a bedside clock in seven-segment digits while the phone charges.
+- **Widgets**: digital clock, analog clock, next alarm and world clocks.
 - **Search**: one field for alarms and timers.
-- **Settings**: snooze length, silence after, time format and gradual alarm volume.
-- Light and dark theme.
+- **Settings**: snooze length, silence after, time format, gradual alarm volume, what the volume
+  buttons do on a ringing alarm, the timer sound, and the home time zone.
+- Light and dark theme, in the wallpaper's colours.
 - **Voice assistants and other apps** can set an alarm or a timer, turn alarms off, and dismiss
   or snooze a ring, through Android's standard clock requests.
 

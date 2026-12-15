@@ -77,6 +77,8 @@ fun TimerTab(
     onDeletePreset: (TimerPreset) -> Unit,
     onPause: (Timer) -> Unit,
     onResume: (Timer) -> Unit,
+    onAddMinute: (Timer) -> Unit,
+    onReset: (Timer) -> Unit,
     onDelete: (Timer) -> Unit,
     highlightTimer: Long?,
     highlightPreset: TimerPreset?,
@@ -179,6 +181,8 @@ fun TimerTab(
                         highlighted = timer.id == highlightTimer,
                         onPause = { onPause(timer) },
                         onResume = { onResume(timer) },
+                        onAddMinute = { onAddMinute(timer) },
+                        onReset = { onReset(timer) },
                         onDelete = { onDelete(timer) },
                     )
                 }
@@ -237,6 +241,8 @@ private fun TimerCard(
     highlighted: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onAddMinute: () -> Unit,
+    onReset: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val left = timer.remaining(now)
@@ -257,10 +263,11 @@ private fun TimerCard(
             )
             Row(
                 Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 when {
-                    done -> OutlinedButton(onClick = onDelete) {
+                    done -> Button(onClick = onDelete) {
                         Text(stringResource(R.string.dismiss))
                     }
 
@@ -272,9 +279,20 @@ private fun TimerCard(
                         Text(stringResource(R.string.resume))
                     }
                 }
+                // As on the system's clock app: one more minute, also for a timer that is done.
+                OutlinedButton(onClick = onAddMinute) {
+                    Text(stringResource(R.string.plus_minute))
+                }
+                // A paused timer that has counted part way can go back to its full length.
+                if (!done && !timer.running && left < timer.totalMillis) {
+                    OutlinedButton(onClick = onReset) {
+                        Text(stringResource(R.string.reset))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
                 if (!done) {
-                    OutlinedButton(onClick = onDelete) {
-                        Text(stringResource(R.string.delete))
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete))
                     }
                 }
             }

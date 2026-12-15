@@ -24,6 +24,52 @@ data class Timer(
 
     /** True when the countdown has reached 0 and is still in the list. */
     fun done(now: Long): Boolean = remaining(now) == 0L
+
+    /** The timer stopped with the time it has left at [phone], or null when it has none to keep. */
+    fun paused(phone: Long): Timer? {
+        if (!running) return null
+        val left = remaining(phone)
+        if (left <= 0L) return null
+        return copy(endAt = null, endAtElapsed = null, remainingMillis = left)
+    }
+
+    /** The paused timer counting again from [wall] and [phone], or null when it is not paused. */
+    fun resumed(wall: Long, phone: Long): Timer? {
+        if (running || remainingMillis <= 0L) return null
+        return copy(endAt = wall + remainingMillis, endAtElapsed = phone + remainingMillis, remainingMillis = 0L)
+    }
+
+    /**
+     * The timer with one more minute, as on the system's clock app. A running or paused timer
+     * gets it on top of its time left; a done timer starts again with one minute. Its length
+     * grows by the same minute, so the progress ring stays true.
+     */
+    fun plusMinute(wall: Long, phone: Long): Timer = when {
+        running && !done(phone) -> copy(
+            totalMillis = totalMillis + MINUTE,
+            endAt = endAt?.plus(MINUTE),
+            endAtElapsed = endAtElapsed?.plus(MINUTE),
+        )
+
+        !running && remainingMillis > 0L -> copy(
+            totalMillis = totalMillis + MINUTE,
+            remainingMillis = remainingMillis + MINUTE,
+        )
+
+        else -> copy(
+            totalMillis = totalMillis.coerceAtLeast(MINUTE),
+            endAt = wall + MINUTE,
+            endAtElapsed = phone + MINUTE,
+            remainingMillis = 0L,
+        )
+    }
+
+    /** The timer back at its full length, paused, ready to start again. */
+    fun reset(): Timer = copy(endAt = null, endAtElapsed = null, remainingMillis = totalMillis)
+
+    companion object {
+        const val MINUTE = 60_000L
+    }
 }
 
 fun Timer.toJson(): JSONObject = JSONObject().apply {

@@ -83,6 +83,99 @@
             android:directBootAware="true"
             android:exported="false" />
 
+        <!-- Home screen widgets (widget/ClockWidgets.kt). Each also hears when the next alarm,
+             the time zone, the clock or the language changes, to redraw what it shows. -->
+        <receiver
+            android:name=".widget.DigitalClockWidget"
+            android:exported="true"
+            android:label="@string/widget_digital">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_digital_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.AnalogClockWidget"
+            android:exported="true"
+            android:label="@string/widget_analog">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_analog_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NextAlarmWidget"
+            android:exported="true"
+            android:label="@string/widget_next_alarm">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_alarm_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WorldClockWidget"
+            android:exported="true"
+            android:label="@string/widget_world">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_world_info" />
+        </receiver>
+
+        <!-- The screen saver: a bedside clock while the phone charges or is docked. -->
+        <service
+            android:name=".dream.NightClockDream"
+            android:exported="true"
+            android:label="@string/night_clock"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.dream"
+                android:resource="@xml/night_clock" />
+        </service>
+
+        <!-- The buttons of the running timer and stopwatch notifications. -->
+        <receiver
+            android:name=".alarm.RunningReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <!-- Shows the upcoming-alarm note, and carries its "Dismiss now". -->
+        <receiver
+            android:name=".alarm.UpcomingReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
         <!-- Plays the ring sound and keeps the note up until the ring ends. -->
         <service
             android:name=".alarm.RingService"

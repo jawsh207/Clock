@@ -91,7 +91,7 @@ If notifications are turned off, the note cannot show. Only the log holds the er
 - [ ] Tap the notification. The app opens on the Timer tab and shows that the timer has finished.
 - [ ] Open the app, go to the Alarm tab, then tap a timer's notification.
       The app moves to the Timer tab. If a screen covers the tabs, the app goes back to the tabs.
-- [ ] Start a timer and stop it before the end. No notification appears.
+- [ ] Start a timer and delete it before the end. Its notification goes, and no ring comes.
 - [ ] Watch a timer count down its last 2 seconds. It shows "00:01" until the end, then shows
       "Time's up". It does not stop at "00:00" while the timer still runs.
 - [ ] Watch the moment a timer ends while the app is open. The card changes to "Time's up"
@@ -116,8 +116,8 @@ opens. A note shows during the ring.
       **Dismiss**. The timer leaves the list.
 - [ ] The sound is the alarm's own sound. An alarm with no sound of its own plays the phone's
       default alarm sound.
-- [ ] The app's Settings has four rows: **Snooze length**, **Silence after**, **Time format** and
-      **Gradual alarm volume**, all in one group. No row about full screen shows. A locked phone
+- [ ] The app's Settings has **Snooze length**, **Silence after**, **Time format** and
+      **Gradual alarm volume** in its first group. No row about full screen shows. A locked phone
       opens the ring screen, not just the note.
 - [ ] In the phone's Settings, turn off full screen notifications for this app, and install the
       app again. On the first start, the app shows **Permission required** with **Grant
@@ -156,7 +156,7 @@ opens. A note shows during the ring.
       each in its own large card.
 - [ ] Tap **Pause** on "Egg". Its card shrinks to the small size, and **Resume** shows.
 - [ ] Tap **Resume**. The card grows again and counts on from where it stopped.
-- [ ] Tap **Delete** on "Hair dye". It leaves the list.
+- [ ] Tap the bin on "Hair dye". It leaves the list.
 - [ ] Tap "+" while a timer runs. The wheels show above the large card. Tap "+" again: they close.
 - [ ] Let a timer reach 0. Its card shrinks and shows "Time's up".
 - [ ] Lock the phone. Each timer gives its own notification, with its own name, at its own end.
@@ -219,6 +219,92 @@ opens. A note shows during the ring.
 - [ ] Let an alarm ring and ask to "snooze". It rings again after the snooze length.
 - [ ] Let an alarm ring and ask to "dismiss the alarm". It stops.
 - [ ] Ask to "turn off my 7:15 alarm". That alarm is switched off.
+
+## Running timer and stopwatch notifications
+
+- [ ] Start a 5 minute timer and leave the app. The shade shows the timer counting down, large,
+      with **Pause** and **+1 min**. It makes no sound.
+- [ ] Tap **+1 min**. The time left grows by a minute, in the note and in the app.
+- [ ] Tap **Pause**. The note stands still and shows **Resume**, **+1 min** and **Reset**.
+- [ ] Tap **Reset**. The note goes, and the timer card is back at its full length.
+- [ ] Lock the phone while a timer runs. The note shows on the lock screen.
+- [ ] Let a timer end. Its countdown note goes, and the ring note takes its place; it never
+      counts below 0.
+- [ ] Start the stopwatch and leave the app. The shade shows it counting up, with **Pause** and
+      **Lap**. Tap **Lap** twice: the note says "2 laps", and the app shows both laps.
+- [ ] Tap **Pause**, then **Reset**. The note goes, and the app's stopwatch is at 0.
+- [ ] Start the stopwatch, force stop the app, and open it again. The stopwatch still runs.
+- [ ] Start the stopwatch and restart the phone. After the restart its note is back and the time
+      counts on from where it was.
+
+## +1 minute
+
+- [ ] On a running timer's card, tap **+1 min**. A minute is added.
+- [ ] Let a timer end and ring. On the ring screen, tap **+1 min**. The sound stops, and the timer
+      counts down one more minute, then rings again.
+- [ ] Let a timer ring with the phone unlocked. The ring note has **+1 min** too.
+- [ ] On a finished timer's card ("Time's up"), tap **+1 min**. It counts down a minute.
+
+## Upcoming alarm and skip
+
+- [ ] Set an alarm 1 hour from now. A quiet "Upcoming alarm" note shows at once, with the day,
+      time and label, and **Dismiss now**.
+- [ ] Set an alarm 3 hours from now. No note yet; it shows about 2 hours before.
+- [ ] Tap **Dismiss now** on a one-time alarm. The note goes and the alarm is switched off.
+- [ ] Tap **Dismiss now** on an every-day alarm. The note goes, the alarm stays on, and its card
+      says "Skipping" with today's day. The next alarm line moves to the day after.
+- [ ] On a repeating alarm's card, tap **Skip next**, then **Undo**. The next alarm line moves to
+      the following day and back.
+- [ ] When an alarm rings, its upcoming note goes.
+
+## Volume buttons
+
+- [ ] In Settings, set **Volume buttons on a ringing alarm** to **Snooze**. Let an alarm ring
+      with the phone locked and press a volume button. It snoozes, and the volume does not change.
+- [ ] Set it to **Dismiss** and try again. The alarm is dismissed.
+- [ ] Set it to **Change volume**. The buttons change the volume and the alarm keeps ringing.
+- [ ] With **Snooze** chosen, ring an alarm whose snooze is off. The buttons change the volume.
+
+## Timer sound
+
+- [ ] In Settings, open **Timer sound** and pick a sound. A short preview plays.
+- [ ] Let a timer end. It plays that sound. An alarm still plays its own sound.
+- [ ] Pick the default again. A timer plays the phone's default alarm sound.
+
+## Home time
+
+- [ ] In the phone's settings, set the time zone by hand to one that is not your home. Open the
+      app. The Clock tab shows a **Home** card with your home city and its time.
+- [ ] Set the phone's time zone back. The **Home** card goes.
+- [ ] In Settings, turn **Automatic home clock** off while away. The card goes.
+- [ ] In Settings, open **Home time zone**, search for a city and pick it.
+
+## Screen saver
+
+- [ ] In the app's Settings, tap **Screen saver**. The phone's screen saver settings open. Pick
+      **Clock** and tap **Preview**.
+- [ ] The screen is black with the time in large seven-segment digits in the theme's colour, the
+      unlit segments faint behind them. The colon blinks each second.
+- [ ] The date and the next alarm show under the time. In 12-hour time, AM or PM shows by the
+      digits and the first digit is dark before 10.
+- [ ] Leave it for a few minutes. The clock moves a little each minute.
+- [ ] Change the wallpaper. The digits take its colour next time.
+- [ ] Touch the screen. The screen saver ends.
+
+## Widgets
+
+- [ ] Long press the home screen and open the widgets. Clock has **Digital clock**, **Analog
+      clock**, **Next alarm** and **World clocks**, each with a live preview.
+- [ ] Place each one. They use the wallpaper's colours, in light and dark mode.
+- [ ] Resize the digital clock from 1×1 to 5×3. The time grows to fill it. When there is room the
+      date shows, then the next alarm under it.
+- [ ] Resize the analog clock. The face stays round and as large as the smaller side.
+- [ ] Next alarm shows the time of the next alarm, its day and its label. Turn that alarm off:
+      the widget moves to the next one, or says "No alarms".
+- [ ] World clocks shows the first places on the Clock tab, more as it grows taller, each with its
+      own time. Add or remove a place in the app: the widget follows.
+- [ ] Change **Time format** in Settings. The widgets follow it.
+- [ ] Tap each widget. The app opens; Next alarm opens on the Alarm tab.
 
 ## App icon
 

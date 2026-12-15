@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.time.clock.widget.ClockWidgets
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,12 +151,15 @@ class AlarmStore private constructor(private val context: Context) {
             if (index >= 0) list[index] = alarm else list.add(alarm)
             preferences[key] = encodeAlarms(list.sortedWith(compareBy({ it.hour }, { it.minute })))
         }
+        // The widgets name the next alarm.
+        ClockWidgets.refreshSoon(context)
     }
 
     suspend fun delete(id: Long) {
         context.clockData.edit { preferences ->
             preferences[key] = encodeAlarms(decodeAlarms(preferences[key]).filterNot { it.id == id })
         }
+        ClockWidgets.refreshSoon(context)
     }
 
     companion object {
@@ -196,6 +200,23 @@ class TimerStore private constructor(private val context: Context) {
         context.clockData.edit { preferences ->
             preferences[key] = encodeTimers(decodeTimers(preferences[key]).filterNot { it.id == id })
         }
+    }
+
+    /**
+     * Changes timer [id] in one step, so two quick taps never undo each other. [change] gives the
+     * new timer, or null to leave it as it is. Gives back the saved timer, or null.
+     */
+    suspend fun update(id: Long, change: (Timer) -> Timer?): Timer? {
+        var saved: Timer? = null
+        context.clockData.edit { preferences ->
+            val list = decodeTimers(preferences[key])
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) return@edit
+            val changed = change(list[index]) ?: return@edit
+            saved = changed
+            preferences[key] = encodeTimers(list.toMutableList().also { it[index] = changed })
+        }
+        return saved
     }
 
     /**
@@ -246,6 +267,36 @@ class TimerStore private constructor(private val context: Context) {
     }
 }
 
+/** The stopwatch, so it keeps going with the app closed and its notification's buttons work. */
+class StopwatchStore private constructor(private val context: Context) {
+
+    private val key = stringPreferencesKey("stopwatch")
+
+    val stopwatch: Flow<Stopwatch> = context.clockData.data
+        .map { preferences -> decodeStopwatch(preferences[key]) }
+        .flowOn(Dispatchers.IO)
+
+    /** Changes the saved stopwatch in one step, and gives back what was saved. */
+    suspend fun update(change: (Stopwatch) -> Stopwatch): Stopwatch {
+        var saved = Stopwatch()
+        context.clockData.edit { preferences ->
+            saved = change(decodeStopwatch(preferences[key]))
+            preferences[key] = saved.toJson()
+        }
+        return saved
+    }
+
+    companion object {
+        @Volatile
+        private var instance: StopwatchStore? = null
+
+        fun get(context: Context): StopwatchStore =
+            instance ?: synchronized(this) {
+                instance ?: StopwatchStore(context.applicationContext).also { instance = it }
+            }
+    }
+}
+
 /** The places on the world clock, as zone ids from the phone's own time zone database. */
 class WorldClockStore private constructor(private val context: Context) {
 
@@ -264,6 +315,8 @@ class WorldClockStore private constructor(private val context: Context) {
             val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             if (zone !in list) preferences[key] = encodeZones(list + zone)
         }
+        // The world clocks widget shows the first places.
+        ClockWidgets.refreshSoon(context)
     }
 
     suspend fun remove(zone: String) {
@@ -271,6 +324,7 @@ class WorldClockStore private constructor(private val context: Context) {
             val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             preferences[key] = encodeZones(list - zone)
         }
+        ClockWidgets.refreshSoon(context)
     }
 
     companion object {
@@ -292,9 +346,20 @@ data class Settings(
     val timeFormat: TimeFormat = TimeFormat.System,
     /** True when a ring starts quiet and grows to full volume over half a minute. */
     val crescendo: Boolean = true,
+    /** The sound a finished timer plays, as a content address. Null uses the alarm default. */
+    val timerSound: String? = null,
+    /** What the volume buttons do while an alarm rings on the ring screen. */
+    val volumeButtons: VolumeButtons = VolumeButtons.Volume,
+    /** True when the Clock tab adds the home time while the phone is in another time zone. */
+    val autoHomeClock: Boolean = true,
+    /** The home time zone. Null until the app first starts, which saves the phone's zone. */
+    val homeZone: String? = null,
 )
 
 enum class TimeFormat { System, H12, H24 }
+
+/** What the volume buttons do on a ringing alarm: change the volume, as before, or end the ring. */
+enum class VolumeButtons { Volume, Snooze, Dismiss }
 
 class SettingsStore private constructor(private val context: Context) {
 
@@ -302,6 +367,10 @@ class SettingsStore private constructor(private val context: Context) {
     private val silenceKey = intPreferencesKey("silence_after_minutes")
     private val formatKey = stringPreferencesKey("time_format")
     private val crescendoKey = booleanPreferencesKey("crescendo")
+    private val timerSoundKey = stringPreferencesKey("timer_sound")
+    private val volumeKey = stringPreferencesKey("volume_buttons")
+    private val autoHomeKey = booleanPreferencesKey("auto_home_clock")
+    private val homeZoneKey = stringPreferencesKey("home_zone")
 
     val settings: Flow<Settings> = context.clockData.data
         .map { preferences ->
@@ -311,6 +380,12 @@ class SettingsStore private constructor(private val context: Context) {
                 timeFormat = preferences[formatKey]?.let { name -> TimeFormat.entries.firstOrNull { it.name == name } }
                     ?: TimeFormat.System,
                 crescendo = preferences[crescendoKey] ?: true,
+                timerSound = preferences[timerSoundKey]?.takeIf(String::isNotBlank),
+                volumeButtons = preferences[volumeKey]
+                    ?.let { name -> VolumeButtons.entries.firstOrNull { it.name == name } }
+                    ?: VolumeButtons.Volume,
+                autoHomeClock = preferences[autoHomeKey] ?: true,
+                homeZone = preferences[homeZoneKey]?.takeIf(String::isNotBlank),
             )
         }
         .flowOn(Dispatchers.IO)
@@ -325,10 +400,34 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setTimeFormat(format: TimeFormat) {
         context.clockData.edit { it[formatKey] = format.name }
+        // The widgets write times in this format too.
+        ClockWidgets.refreshSoon(context)
     }
 
     suspend fun setCrescendo(on: Boolean) {
         context.clockData.edit { it[crescendoKey] = on }
+    }
+
+    /** Null goes back to the phone's default alarm sound. */
+    suspend fun setTimerSound(sound: String?) {
+        context.clockData.edit { if (sound.isNullOrBlank()) it.remove(timerSoundKey) else it[timerSoundKey] = sound }
+    }
+
+    suspend fun setVolumeButtons(choice: VolumeButtons) {
+        context.clockData.edit { it[volumeKey] = choice.name }
+    }
+
+    suspend fun setAutoHomeClock(on: Boolean) {
+        context.clockData.edit { it[autoHomeKey] = on }
+    }
+
+    suspend fun setHomeZone(zone: String) {
+        context.clockData.edit { it[homeZoneKey] = zone }
+    }
+
+    /** Saves [zone] as home only when none is saved yet: the first start's own time zone. */
+    suspend fun keepFirstHomeZone(zone: String) {
+        context.clockData.edit { if (it[homeZoneKey].isNullOrBlank()) it[homeZoneKey] = zone }
     }
 
     companion object {

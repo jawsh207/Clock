@@ -41,12 +41,14 @@ object RingAlert {
 
     const val ACTION_DISMISS = "app.time.clock.action.RING_DISMISS"
     const val ACTION_SNOOZE = "app.time.clock.action.RING_SNOOZE"
+    const val ACTION_ADD_MINUTE = "app.time.clock.action.RING_ADD_MINUTE"
 
     /** Says the ring is over, so its screen can close and stop keeping the phone awake. */
     const val ACTION_SILENCED = "app.time.clock.action.RING_SILENCED"
 
     /** True for the note's buttons: they carry the same alarm or timer as a ring. */
-    fun handles(action: String?): Boolean = action == ACTION_DISMISS || action == ACTION_SNOOZE
+    fun handles(action: String?): Boolean =
+        action == ACTION_DISMISS || action == ACTION_SNOOZE || action == ACTION_ADD_MINUTE
 
     /**
      * True when the phone lets this app open a full screen for a ring. Without it, Android drops
@@ -91,6 +93,9 @@ object RingAlert {
         builder.setFullScreenIntent(open, true)
         if (alarm?.snooze == true) {
             builder.addAction(0, context.getString(R.string.snooze), button(context, ring, ACTION_SNOOZE))
+        }
+        if (timer != null) {
+            builder.addAction(0, context.getString(R.string.plus_minute), button(context, ring, ACTION_ADD_MINUTE))
         }
         builder.addAction(0, context.getString(R.string.dismiss), button(context, ring, ACTION_DISMISS))
         return builder.build()
@@ -214,6 +219,14 @@ class RingReceiver : BroadcastReceiver() {
 
             RingAlert.ACTION_DISMISS -> work(context) { app ->
                 RingAlert.dismiss(app, Alarms.fromIntent(intent), Timers.ringingTimer(intent))
+            }
+
+            RingAlert.ACTION_ADD_MINUTE -> {
+                val finished = Timers.ringingTimer(intent) ?: return
+                work(context) { app ->
+                    RingAlert.cancel(app)
+                    TimerActions.addMinute(app, finished.id)
+                }
             }
 
             RingAlert.ACTION_SNOOZE -> {

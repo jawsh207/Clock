@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.time.clock.R
+import app.time.clock.data.awayHomeZone
 import app.time.clock.data.dateText
 import app.time.clock.data.dayDifference
 import app.time.clock.data.offsetLabel
@@ -62,17 +63,35 @@ fun ClockTab(
     offeredZones: List<String>,
     now: Long,
     use24: Boolean,
+    autoHomeClock: Boolean,
+    homeZone: String?,
     contentPadding: PaddingValues,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val home = ZoneId.systemDefault()
+    // Away from home, home's time shows under the phone's own, as on the system's clock app.
+    val away = awayHomeZone(autoHomeClock, homeZone, home, now)
     val shown = places.mapNotNull { id -> runCatching { ZoneId.of(id) }.getOrNull() }
 
     Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState())) {
         SectionHeader(stringResource(R.string.your_time))
         HomeClock(now = now, zone = home, use24 = use24)
+
+        if (away != null) {
+            SectionHeader(stringResource(R.string.home_time))
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                ZoneCard(
+                    zone = away,
+                    now = now,
+                    home = home,
+                    use24 = use24,
+                    shape = segmentShape(0, 1),
+                    onRemove = null,
+                )
+            }
+        }
 
         SectionHeader(stringResource(R.string.places))
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -159,14 +178,14 @@ private fun ZoneCard(
     home: ZoneId,
     use24: Boolean,
     shape: Shape,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
 ) {
     val city = zoneCityName(zone.id)
     val day = dayDifference(now, zone, home)
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceBright, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth()
-                .padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 20.dp, end = if (onRemove == null) 20.dp else 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The two text columns are read as one item each. The remove button stays outside
@@ -189,11 +208,14 @@ private fun ZoneCard(
                     )
                 }
             }
-            IconButton(onClick = onRemove) {
-                Icon(
-                    Icons.Rounded.Close,
-                    stringResource(R.string.delete_place, city),
-                )
+            // The home clock comes and goes by itself, so it has no remove button.
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        stringResource(R.string.delete_place, city),
+                    )
+                }
             }
         }
     }

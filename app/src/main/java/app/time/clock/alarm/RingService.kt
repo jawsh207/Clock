@@ -177,6 +177,10 @@ class RingService : Service() {
         this.silenceMinutes = silenceMinutes
         // The note must be up within a few seconds of the start, so it goes first.
         startForeground(ALERT_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        // A ringing timer's countdown note would go on below 0: the ring note takes its place.
+        Timers.ringingTimer(ring)?.let { RunningNotes.hideTimer(this, it.id) }
+        // The upcoming-alarm note has done its work once the alarm rings.
+        Alarms.fromIntent(ring)?.let { Upcoming.hide(this, it.id) }
         holdAwake()
         takeFocus()
         startSound(ring, crescendoOn)
@@ -184,7 +188,8 @@ class RingService : Service() {
     }
 
     /**
-     * Plays the alarm's own sound in a loop, else the phone's default alarm sound. A phone whose
+     * Plays the alarm's own sound in a loop, or the timer sound from Settings for a timer, else
+     * the phone's default alarm sound. A phone whose
      * alarm volume is 0 stays quiet, as in the system's clock app: the buzz and the screen still
      * say the alarm. With crescendo on, the sound starts quiet and grows.
      */
@@ -194,7 +199,11 @@ class RingService : Service() {
         if (alarm?.vibrate != false) vibrate()
         val level = audio?.getStreamVolume(AudioManager.STREAM_ALARM) ?: 0
         if (level <= 0) return
-        val chosen = alarm?.sound?.takeIf(String::isNotBlank)?.let(Uri::parse)
+        val chosen = if (alarm != null) {
+            alarm.sound?.takeIf(String::isNotBlank)?.let(Uri::parse)
+        } else {
+            settings().timerSound?.takeIf(String::isNotBlank)?.let(Uri::parse)
+        }
         val gen = ++generation
         sound.post {
             if (gen != generation) return@post

@@ -1,6 +1,5 @@
 package app.time.clock.ui.alarms
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -32,7 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.time.clock.R
@@ -54,8 +49,6 @@ import app.time.clock.ui.components.SectionHeader
 import app.time.clock.ui.components.segmentShape
 import app.time.clock.util.TimeText
 import java.util.Calendar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Creating or changing one alarm: the time, the days it rings on, a label, and whether it
@@ -72,13 +65,6 @@ fun AlarmEditScreen(
 ) {
     val existing = alarms.firstOrNull { it.id == alarmId }
     val nextHour = remember { (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) + 1) % 24 }
-    val context = LocalContext.current
-    // The phone's sounds are read off the main thread, so the screen opens at once.
-    var defaultSound by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        defaultSound = withContext(Dispatchers.IO) { defaultAlarmSoundName(context) }
-    }
-
     var hour by rememberSaveable { mutableIntStateOf(nextHour) }
     var minute by rememberSaveable { mutableIntStateOf(0) }
     var days by rememberSaveable(stateSaver = daysSaver) { mutableStateOf(emptySet<Int>()) }
@@ -90,26 +76,8 @@ fun AlarmEditScreen(
     var askDelete by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var pickSound by remember { mutableStateOf(false) }
-    // The list of the phone's sounds is read off the main thread when the picker opens.
-    var soundChoices by remember { mutableStateOf<List<AlarmSound>>(emptyList()) }
-    LaunchedEffect(pickSound) {
-        if (pickSound) soundChoices = withContext(Dispatchers.IO) { alarmSounds(context) }
-    }
-    // A short preview of a sound while the picker is open.
-    val preview = remember { SoundPreview(context) }
-    LaunchedEffect(pickSound) { if (!pickSound) preview.stop() }
-    DisposableEffect(Unit) { onDispose { preview.stop() } }
-    // The chosen sound's name is read off the main thread too.
-    var chosenName by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(sound) {
-        chosenName = sound?.let { withContext(Dispatchers.IO) { alarmSoundName(context, it) } }
-    }
-    // The saved choice may be gone from the phone; then the default sound is used.
-    val soundLabel = if (sound == null) {
-        defaultSound ?: stringResource(R.string.sound_system)
-    } else {
-        chosenName ?: stringResource(R.string.sound_system)
-    }
+    // The chosen sound's name, or the phone's default sound's: the saved choice may be gone.
+    val soundLabel = rememberSoundName(sound)
 
     // Fill the fields once the alarm is known (it may still be loading after a restore).
     LaunchedEffect(existing) {
@@ -277,41 +245,7 @@ fun AlarmEditScreen(
     }
 
     if (pickSound) {
-        AlertDialog(
-            onDismissRequest = { pickSound = false },
-            title = { Text(stringResource(R.string.choose_sound)) },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    SoundChoice(
-                        title = stringResource(R.string.sound_system),
-                        subtitle = defaultSound,
-                        selected = sound == null,
-                        onClick = {
-                            sound = null
-                            preview.play(null)
-                        },
-                    )
-                    soundChoices.forEach { choice ->
-                        SoundChoice(
-                            title = choice.title,
-                            subtitle = null,
-                            selected = sound == choice.uri,
-                            onClick = {
-                                sound = choice.uri
-                                preview.play(choice.uri)
-                            },
-                        )
-                    }
-                    TextButton(onClick = {
-                        pickSound = false
-                        openSoundSettings(context)
-                    }) { Text(stringResource(R.string.sound_settings)) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickSound = false }) { Text(stringResource(R.string.done)) }
-            },
-        )
+        SoundPickerDialog(selected = sound, onSelect = { sound = it }, onDismiss = { pickSound = false })
     }
 
     val deletable = existing
@@ -386,26 +320,6 @@ private fun SoundRow(title: String, subtitle: String, shape: Shape, onClick: () 
 }
 
 /** One row in the sound picker: a radio button, the name and an optional second line. */
-@Composable
-private fun SoundChoice(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
 /** One round day button: S M T W T F S, Sunday first. */
 @Composable
 private fun DayToggle(initial: String, selected: Boolean, onClick: () -> Unit) {

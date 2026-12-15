@@ -20,6 +20,11 @@ data class Alarm(
     val sound: String? = null,
     /** True when the alarm rang and was not dismissed: the list says it was missed. */
     val missed: Boolean = false,
+    /**
+     * A ring of a repeating alarm that the user skipped, as its time in milliseconds since 1970:
+     * "Dismiss now" on the upcoming-alarm note, or "Skip next" in the list. Rings after it go on.
+     */
+    val skipAt: Long? = null,
 ) {
     /** True when the alarm rings on set days of the week. */
     val repeats: Boolean get() = days.isNotEmpty()
@@ -36,6 +41,7 @@ fun Alarm.toJson(): JSONObject = JSONObject().apply {
     put("snooze", snooze)
     sound?.let { put("sound", it) }
     put("missed", missed)
+    skipAt?.let { put("skipAt", it) }
 }
 
 fun alarmFromJson(json: JSONObject): Alarm = Alarm(
@@ -51,6 +57,7 @@ fun alarmFromJson(json: JSONObject): Alarm = Alarm(
     snooze = json.optBoolean("snooze", true),
     sound = json.optString("sound").takeIf { it.isNotBlank() },
     missed = json.optBoolean("missed", false),
+    skipAt = if (json.has("skipAt")) json.optLong("skipAt") else null,
 )
 
 fun encodeAlarms(alarms: List<Alarm>): String {
