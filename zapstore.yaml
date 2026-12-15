@@ -1,0 +1,22 @@
+# The Zapstore listing (zapstore.dev). New releases come from this repository's GitHub releases:
+# Zapstore reads each release's notes and its signed clock-X.Y.Z.apk. The icon and name come from
+# the APK. See README › Zapstore.
+repository: https://github.com/jawsh207/Clock
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^clock-[0-9]+\.[0-9]+\.[0-9]+\.apk$'
+
+summary: Alarms, timers, a stopwatch and world clocks, with widgets and a bedside screen saver
+description: |
+  A clock app for Android 16 and up, in your wallpaper's colours, with no Google services.
+
+  - **Alarms** that ring full screen, with snooze, crescendo, your own sounds, and a note two
+    hours before with **Dismiss now**. Repeating alarms can skip their next ring.
+  - **Timers**, several at once, with saved timers, **+1 min** and a ticking notification.
+  - **Stopwatch** with laps, in the notification too.
+  - **World clocks**, and your home time when you travel.
+  - **Widgets**: digital clock, analog clock, next alarm and world clocks.
+  - **Screen saver**: a bedside clock in seven-segment digits while the phone charges.
+  - Works with voice assistants for setting alarms and timers.
+license: Apache-2.0
+website: https://github.com/jawsh207/Clock
+tags: [clock, alarm, timer, stopwatch, widgets, material-you]

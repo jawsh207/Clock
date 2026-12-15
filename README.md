@@ -120,6 +120,24 @@ The clock face is the GrapheneOS Clock launcher icon (Apache-2.0), recolored whi
 (`#C2185B`), drawn the same way as the Contacts and Dialtone icons. The same glyph is the
 monochrome layer, so the icon follows the phone's themed icons. See `NOTICE`.
 
+## Zapstore
+
+Clock is set up for [Zapstore](https://zapstore.dev), the Nostr app store. `zapstore.yaml` is
+the listing: Zapstore takes each GitHub release's signed `clock-X.Y.Z.apk` and its notes, so once
+the app is claimed, a release made here reaches Zapstore with nothing more to do.
+
+Zapstore only lists releases for the Nostr key that claimed the app. To claim it (once, renewed
+every two years), from a phone:
+
+1. On zapstore.dev, sign in with your Nostr key, open Clock and tap **Claim this app**. Copy the
+   message it asks you to sign.
+2. Here, open **Actions › Zapstore claim › Run workflow**, paste the message and run it.
+3. Open the finished run. Copy the `signature:` and `cert:` lines from its summary into the
+   claim dialog, and finish there.
+
+The run signs only a message in Zapstore's own form, with the release key from this
+repository's secrets; the key never leaves the run.
+
 ## License
 
 Copyright 2026 jawsh207
