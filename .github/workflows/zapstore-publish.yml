@@ -3,9 +3,8 @@ name: Zapstore publish
 # Publishes Clock on Zapstore (zapstore.dev) from this repository's newest GitHub release, from a
 # phone. Actions > Zapstore publish > Run workflow, give your npub, and keep your signer app open:
 # it asks you to approve the connection and each signature. The first run also makes the app's
-# claim, which ties Clock's release key to your Nostr key for about two years. After that,
-# Zapstore's indexer picks up new releases by itself, so this is only needed again to renew the
-# claim or to change the listing (zapstore.yaml). See README > Zapstore.
+# claim, which ties Clock's release key to your Nostr key for about two years. Run it after each
+# release, and after changing the listing (zapstore.yaml). See README > Zapstore.
 #
 # It runs zsp v2.2.0, Zapstore's own publishing tool, built from source with one addition,
 # scripts/ci/zapstore/ci_proof_signer.go: the claim is signed with the release key from this
