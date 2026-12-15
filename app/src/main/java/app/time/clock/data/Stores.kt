@@ -150,7 +150,7 @@ class AlarmStore private constructor(private val context: Context) {
             val index = list.indexOfFirst { it.id == alarm.id }
             if (index >= 0) list[index] = alarm else list.add(alarm)
             preferences[key] = encodeAlarms(list.sortedWith(compareBy({ it.hour }, { it.minute })))
-        }        }
+        }
         // The widgets name the next alarm.
         ClockWidgets.refreshSoon(context)
     }
@@ -158,7 +158,7 @@ class AlarmStore private constructor(private val context: Context) {
     suspend fun delete(id: Long) {
         context.clockData.edit { preferences ->
             preferences[key] = encodeAlarms(decodeAlarms(preferences[key]).filterNot { it.id == id })
-        }        }
+        }
         ClockWidgets.refreshSoon(context)
     }
 
@@ -314,7 +314,7 @@ class WorldClockStore private constructor(private val context: Context) {
         context.clockData.edit { preferences ->
             val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             if (zone !in list) preferences[key] = encodeZones(list + zone)
-        }        }
+        }
         // The world clocks widget shows the first places.
         ClockWidgets.refreshSoon(context)
     }
@@ -323,7 +323,7 @@ class WorldClockStore private constructor(private val context: Context) {
         context.clockData.edit { preferences ->
             val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             preferences[key] = encodeZones(list - zone)
-        }        }
+        }
         ClockWidgets.refreshSoon(context)
     }
 
