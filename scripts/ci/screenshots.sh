@@ -50,7 +50,7 @@ tap() {
 }
 
 # Saves the screen as the next numbered picture, named after what it shows.
-shot() {
+save_shot() {
   N=$((N + 1))
   local file
   file=$(printf '%s/%02d-%s.png' "$OUT" "$N" "$1")
@@ -75,11 +75,19 @@ ALARM=android.intent.extra.alarm
 # SET_ALARM permission for them, and the shell doesn't have it.
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 
+# The phone's zone, read by the app when it starts; the status bar's clock is set to match it
+# before each picture.
 set_zone() {
   adb shell settings put global auto_time_zone 0
-  adb shell cmd time_zone_detector suggest_manual_time_zone --zone_id "$1" \
-    || adb shell setprop persist.sys.timezone "$1"
-  sleep 2
+  adb shell setprop persist.sys.timezone "$1"
+  SHOW_TZ=$1
+  sleep 1
+}
+plain_shot() { save_shot "$@"; }
+shot() {
+  adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm "$(TZ=$SHOW_TZ date +%H%M)" > /dev/null
+  sleep 1
+  plain_shot "$@"
 }
 
 adb install "$APK" || { echo "::error::Couldn't install the APK."; exit 1; }
@@ -130,9 +138,11 @@ if tap Stopwatch; then
   shot stopwatch
 fi
 
-# The shade, with the ticking timer and stopwatch notifications.
+# The shade, with the ticking timer and stopwatch notifications, their group opened.
 adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible true > /dev/null
 adb shell cmd statusbar expand-notifications
+sleep 3
+tap Expand || true
 sleep 3
 shot notifications
 adb shell cmd statusbar collapse

@@ -1,7 +1,8 @@
 # Clock
 
 A small clock app for Android 16 and later. It has four tabs: Clock, Alarm, Timer and Stopwatch.
-It looks like the Android Contacts app, and it uses only the standard Android APIs.
+It looks like the Android Contacts app, in your wallpaper's colours, and it uses only the
+standard Android APIs: no Google services and no internet.
 
 The alarm rings full screen when the phone is locked or its screen is off. When you use the
 phone, the alarm shows a small card. All alarms and timers come back after a restart.
@@ -44,6 +45,19 @@ Only apps that hold Android's `SET_ALARM` permission, such as voice assistants, 
 
 Unless the request asks to skip the app, setting an alarm or a timer also opens its tab. The app
 has no silent alarm, so a request for a silent alarm uses the phone's default sound.
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| Exact alarms | Alarms and timers ring at the exact minute, also in sleep |
+| Run at startup | Alarms, timers and the stopwatch come back after a restart |
+| Notifications | The ring, the running timer and stopwatch, and the upcoming-alarm note; asked for on the first start |
+| Full screen notifications | A ring covers the lock screen; asked for on the first start |
+| Foreground service (media playback) | The ring keeps sounding with the app closed |
+| Vibrate, wake lock | The ring buzzes, and the phone stays awake while it sounds |
+
+The app has no internet permission.
 
 ## Requirements
 
@@ -107,7 +121,14 @@ and the APK's SHA-256. Any one of these starts it:
 - **From GitHub's Releases page:** draft a new release with a new `vX.Y.Z` tag on `main`. The
   build attaches the APK, and fills in the notes if you left them empty.
 
-The version name comes from the tag; a local build without one is version 0.1.1.
+The version name comes from the tag; a local build without one is version 0.2.0.
+
+## Other workflows
+
+- **Zapstore claim** (`zapstore-claim.yml`): see Zapstore below.
+- **Screenshots** (`screenshots.yml`): run by hand. Opens the app on an emulator, sets up alarms
+  and timers, saves each main screen, and pushes the pictures to the `screenshots` branch to be
+  looked over before they replace those in `fastlane/metadata/android/en-US/images/phoneScreenshots`.
 
 ## Test the build on a phone
 

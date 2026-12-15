@@ -24,8 +24,8 @@ android {
         targetSdk = 36
         // CI sets both, as in Dialtone: the name from the release tag, and a code that rises
         // with every build, so each APK installs as an update. A local build uses these.
-        versionCode = System.getenv("CLOCK_VERSION_CODE")?.toIntOrNull() ?: 2
-        versionName = System.getenv("CLOCK_VERSION_NAME")?.removePrefix("v") ?: "0.1.1"
+        versionCode = System.getenv("CLOCK_VERSION_CODE")?.toIntOrNull() ?: 3
+        versionName = System.getenv("CLOCK_VERSION_NAME")?.removePrefix("v") ?: "0.2.0"
     }
 
     signingConfigs {
