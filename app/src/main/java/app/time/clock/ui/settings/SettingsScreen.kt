@@ -1,5 +1,6 @@
 package app.time.clock.ui.settings
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -80,6 +82,7 @@ fun SettingsScreen(
     onHomeZone: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     var pickTimerSound by remember { mutableStateOf(false) }
     var pickHome by remember { mutableStateOf(false) }
     val volumeOptions = listOf(
@@ -189,15 +192,30 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_auto_home),
                         subtitle = stringResource(R.string.settings_auto_home_body),
                         checked = settings.autoHomeClock,
-                        shape = segmentShape(0, 2),
+                        shape = segmentShape(0, 3),
                         onCheckedChange = onAutoHomeClock,
                     )
                     Spacer(Modifier.height(SEGMENT_GAP))
                     LinkRow(
                         title = stringResource(R.string.settings_home_zone),
                         subtitle = settings.homeZone?.let(::zoneCityName) ?: stringResource(R.string.format_system),
-                        shape = segmentShape(1, 2),
+                        shape = segmentShape(1, 3),
                         onClick = { pickHome = true },
+                    )
+                    Spacer(Modifier.height(SEGMENT_GAP))
+                    // The phone picks its screen saver in its own settings; this opens them.
+                    LinkRow(
+                        title = stringResource(R.string.settings_screen_saver),
+                        subtitle = stringResource(R.string.settings_screen_saver_body),
+                        shape = segmentShape(2, 3),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
                     )
                 }
 

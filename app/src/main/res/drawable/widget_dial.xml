@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The analog clock widget's face: a full circle in the wallpaper's colour, with twelve dots,
+     larger at 12, 3, 6 and 9. It is drawn large, and the clock scales it down to fit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="400dp"
+    android:viewportWidth="400"
+    android:viewportHeight="400">
+    <path
+        android:fillColor="@color/widget_dial"
+        android:pathData="M200,0a200,200 0,1 1,0,400a200,200 0,1 1,0,-400z" />
+    <path
+        android:fillColor="@color/widget_dial_ticks"
+        android:pathData="M189.0,30.0a11,11 0,1 1,22,0a11,11 0,1 1,-22,0zM279.0,52.8a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM341.2,115.0a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM359.0,200.0a11,11 0,1 1,22,0a11,11 0,1 1,-22,0zM341.2,285.0a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM279.0,347.2a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM189.0,370.0a11,11 0,1 1,22,0a11,11 0,1 1,-22,0zM109.0,347.2a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM46.8,285.0a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM19.0,200.0a11,11 0,1 1,22,0a11,11 0,1 1,-22,0zM46.8,115.0a6,6 0,1 1,12,0a6,6 0,1 1,-12,0zM109.0,52.8a6,6 0,1 1,12,0a6,6 0,1 1,-12,0z" />
+</vector>

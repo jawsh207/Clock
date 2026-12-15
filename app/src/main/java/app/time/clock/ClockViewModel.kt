@@ -22,6 +22,7 @@ import app.time.clock.data.VolumeButtons
 import app.time.clock.data.WorldClockStore
 import app.time.clock.data.defaultZones
 import app.time.clock.data.zoneIds
+import app.time.clock.widget.ClockWidgets
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -273,6 +274,8 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                 StopwatchActions.restore(context, afterReboot = false)
                 // The first start's own time zone is home, for the automatic home clock.
                 settingsStore.keepFirstHomeZone(ZoneId.systemDefault().id)
+                // A new version may draw its widgets differently: redraw any that are placed.
+                ClockWidgets.refreshSoon(context)
             }
         }
         // A change saved by the notification's buttons shows at once, also while paused.

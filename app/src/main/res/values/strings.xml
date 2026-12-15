@@ -139,6 +139,24 @@
     <string name="settings_auto_home_body">In another time zone, also show the time at home</string>
     <string name="settings_home_zone">Home time zone</string>
     <string name="home_time">Home</string>
+    <string name="night_clock">Clock</string>
+
+    <!-- Home screen widgets: names and descriptions in the launcher's widget picker -->
+    <string name="widget_digital">Digital clock</string>
+    <string name="widget_digital_description">The time, as large as fits, with the date and your next alarm.</string>
+    <string name="widget_analog">Analog clock</string>
+    <string name="widget_analog_description">A clock face in your wallpaper\'s colours.</string>
+    <string name="widget_next_alarm">Next alarm</string>
+    <string name="widget_next_alarm_description">When your next alarm rings. Tap to see your alarms.</string>
+    <string name="widget_world">World clocks</string>
+    <string name="widget_world_description">The time in your places from the Clock tab.</string>
+    <!-- Sample text for the widget picker's previews -->
+    <string name="widget_sample_alarm">Tue 6:30 AM</string>
+    <string name="widget_sample_day">Tue</string>
+    <string name="widget_sample_time">6:30 AM</string>
+    <string name="widget_sample_label">Morning run</string>
+    <string name="settings_screen_saver">Screen saver</string>
+    <string name="settings_screen_saver_body">A bedside clock while the phone charges. Pick Clock in the phone\'s screen saver settings</string>
 
     <!-- The note before an alarm rings, and skipping one ring -->
     <string name="channel_upcoming">Upcoming alarms</string>

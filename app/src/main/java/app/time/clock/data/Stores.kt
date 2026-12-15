@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.time.clock.widget.ClockWidgets
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,13 +150,16 @@ class AlarmStore private constructor(private val context: Context) {
             val index = list.indexOfFirst { it.id == alarm.id }
             if (index >= 0) list[index] = alarm else list.add(alarm)
             preferences[key] = encodeAlarms(list.sortedWith(compareBy({ it.hour }, { it.minute })))
-        }
+        }        }
+        // The widgets name the next alarm.
+        ClockWidgets.refreshSoon(context)
     }
 
     suspend fun delete(id: Long) {
         context.clockData.edit { preferences ->
             preferences[key] = encodeAlarms(decodeAlarms(preferences[key]).filterNot { it.id == id })
-        }
+        }        }
+        ClockWidgets.refreshSoon(context)
     }
 
     companion object {
@@ -310,14 +314,17 @@ class WorldClockStore private constructor(private val context: Context) {
         context.clockData.edit { preferences ->
             val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             if (zone !in list) preferences[key] = encodeZones(list + zone)
-        }
+        }        }
+        // The world clocks widget shows the first places.
+        ClockWidgets.refreshSoon(context)
     }
 
     suspend fun remove(zone: String) {
         context.clockData.edit { preferences ->
             val list = knownZones(decodeZones(preferences[key]) ?: defaultZones())
             preferences[key] = encodeZones(list - zone)
-        }
+        }        }
+        ClockWidgets.refreshSoon(context)
     }
 
     companion object {
@@ -393,6 +400,8 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setTimeFormat(format: TimeFormat) {
         context.clockData.edit { it[formatKey] = format.name }
+        // The widgets write times in this format too.
+        ClockWidgets.refreshSoon(context)
     }
 
     suspend fun setCrescendo(on: Boolean) {
