@@ -67,6 +67,9 @@ fun NightClock(now: Long, use24: Boolean, nextAlarm: Long?, modifier: Modifier =
             IntOffset(random.nextInt(-range.x, range.x + 1), random.nextInt(-range.y, range.y + 1))
         }
         val shift by animateIntOffsetAsState(target, tween(durationMillis = 2_000), label = "shift")
+        // As wide as fits: most of the width, or less on a wide, short screen. The digits are
+        // about three times as wide as they are tall.
+        val clockWidth = minOf(maxWidth * 0.78f, maxHeight * 0.45f * 3f)
 
         Column(
             Modifier.align(Alignment.Center).offset { shift }.padding(24.dp),
@@ -79,9 +82,7 @@ fun NightClock(now: Long, use24: Boolean, nextAlarm: Long?, modifier: Modifier =
                     unlit = unlit,
                     colonOn = colonOn,
                     description = TimeText.clock(hour24, minute, use24),
-                    // As wide as fits: most of the width, or less on a wide, short screen. The
-                    // digits are about three times as wide as they are tall.
-                    modifier = Modifier.width(minOf(maxWidth * 0.78f, maxHeight * 0.45f * 3f)),
+                    modifier = Modifier.width(clockWidth),
                 )
                 if (!use24) {
                     Spacer(Modifier.width(12.dp))
