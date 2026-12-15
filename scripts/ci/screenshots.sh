@@ -71,12 +71,21 @@ demo_mode() {
 PKG=app.time.clock
 ALARM=android.intent.extra.alarm
 
+# Root, because only it may send Android's clock requests from the shell; apps need the
+# SET_ALARM permission for them, and the shell doesn't have it.
+adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
+
+set_zone() {
+  adb shell cmd alarm set-timezone "$1" > /dev/null 2>&1 || adb shell setprop persist.sys.timezone "$1"
+  sleep 2
+}
+
 adb install "$APK" || { echo "::error::Couldn't install the APK."; exit 1; }
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 # Lets a ring cover the screen, so the first start doesn't ask for it.
 adb shell appops set "$PKG" USE_FULL_SCREEN_INTENT allow || true
-adb shell cmd time_zone_detector suggest_manual_time_zone --zone_id America/New_York > /dev/null 2>&1 \
-  || adb shell setprop persist.sys.timezone America/New_York || true
+# Home is New York: the first start keeps the phone's zone as home.
+set_zone America/New_York
 demo_mode
 
 # Alarms and timers, set the way an assistant sets them. Each one needs the app's request
@@ -100,6 +109,8 @@ sleep 2
 adb shell am start -a android.intent.action.SET_TIMER --ei "$ALARM.LENGTH" 420 --es "$ALARM.MESSAGE" "Eggs" --ez "$ALARM.SKIP_UI" true > /dev/null
 sleep 3
 
+# Away from home, in Paris: the Clock tab adds the home time.
+set_zone Europe/Paris
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 sleep 3
 tap Clock && sleep 3 && shot clock
@@ -142,8 +153,9 @@ sleep 3
 # The screen saver.
 adb shell settings put secure screensaver_components "$PKG/.dream.NightClockDream"
 adb shell settings put secure screensaver_enabled 1
-adb shell am start -n com.android.systemui/.Somnambulator > /dev/null 2>&1 \
-  || adb shell cmd dreams start-dreaming > /dev/null 2>&1 || true
+adb shell am start -n com.android.systemui/.Somnambulator > /dev/null 2>&1 || true
+sleep 2
+adb shell cmd dreams start-dreaming > /dev/null 2>&1 || true
 sleep 8
 shot screensaver
 adb shell input keyevent KEYCODE_WAKEUP
