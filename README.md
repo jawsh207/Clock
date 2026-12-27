@@ -186,3 +186,6 @@ Copyright 2026 jawsh207
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full text, and
 [NOTICE](NOTICE) for the parts that come from others.
 You may not use this project except in compliance with that license.
+
+The app carries these texts too, in `app/src/main/assets/licenses/`. When `LICENSE` or `NOTICE`
+changes, copy it there as `LICENSE.txt` or `NOTICE.txt`.
