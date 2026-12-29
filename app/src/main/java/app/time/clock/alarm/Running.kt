@@ -15,12 +15,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.time.clock.MainActivity
 import app.time.clock.R
+import app.time.clock.data.BootStore
 import app.time.clock.data.Stopwatch
 import app.time.clock.data.StopwatchStore
 import app.time.clock.data.Timer
 import app.time.clock.data.TimerStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "Running"
 
@@ -105,6 +108,37 @@ object TimerActions {
         TimerStore.get(context).delete(timer.id)
         Timers.cancel(context, timer)
     }
+
+    /**
+     * The user swiped a paused timer's notification away: the timer is deleted, or the next
+     * app start or reboot would bring it back. A timer that runs again by now is kept.
+     */
+    suspend fun swipedAway(context: Context, id: Long) {
+        val deleted = TimerStore.get(context).deletePaused(id) ?: return
+        Timers.cancel(context, deleted)
+    }
+}
+
+/**
+ * Puts the timers and the stopwatch back after a reboot, an app start or a clock change. After a
+ * force stop Android sends the boot message only once the app is opened, so the app's own start
+ * and that message can run together: they take turns, and the saved boot count says whether the
+ * phone really restarted.
+ */
+object Restore {
+
+    private val turn = Mutex()
+
+    suspend fun timersAndStopwatch(context: Context, afterReboot: Boolean) = turn.withLock {
+        runCatching {
+            val boots = BootStore(context)
+            val rebooted = boots.rebooted(fallback = afterReboot)
+            Timers.rescheduleAll(context, rebooted)
+            StopwatchActions.restore(context, rebooted)
+            boots.markSeen()
+        }.onFailure { Log.w(TAG, "Could not put the timers and the stopwatch back", it) }
+        Unit
+    }
 }
 
 /** What the stopwatch can do, from its tab or its notification. */
@@ -121,17 +155,18 @@ object StopwatchActions {
     suspend fun reset(context: Context) = change(context) { Stopwatch() }
 
     /**
-     * Puts the notification back, after a reboot or an app start. After a reboot the phone's
-     * own clock started again, so a running stopwatch is carried over on the wall clock.
+     * Puts a running stopwatch's notification back, after a reboot or an app start. After a
+     * reboot the phone's own clock started again, so it is carried over on the wall clock. A
+     * paused one keeps its time and laps in the Stopwatch tab, but its notification stays gone.
      */
-    suspend fun restore(context: Context, afterReboot: Boolean) {
-        runCatching {
-            if (afterReboot) {
-                change(context) { it.afterReboot(System.currentTimeMillis(), SystemClock.elapsedRealtime()) }
-            } else {
-                RunningNotes.showStopwatch(context, StopwatchStore.get(context).stopwatch.first())
-            }
-        }.onFailure { Log.w(TAG, "Could not restore the stopwatch", it) }
+    suspend fun restore(context: Context, rebooted: Boolean) {
+        val store = StopwatchStore.get(context)
+        val saved = if (rebooted) {
+            store.update { it.afterReboot(System.currentTimeMillis(), SystemClock.elapsedRealtime()) }
+        } else {
+            store.stopwatch.first()
+        }
+        if (saved.running) RunningNotes.showStopwatch(context, saved)
     }
 
     private suspend fun change(context: Context, step: (Stopwatch) -> Stopwatch) {
@@ -143,7 +178,7 @@ object StopwatchActions {
 /**
  * The notifications that show while a timer or the stopwatch counts: the time ticks on its own
  * (the launcher draws it from the phone's clock, so the app does not wake up for it), with
- * buttons to pause, resume, add a minute, lap or reset. They make no sound.
+ * buttons to pause, resume, add a minute, lap, reset or delete. They make no sound.
  */
 object RunningNotes {
 
@@ -156,6 +191,8 @@ object RunningNotes {
     const val ACTION_TIMER_RESUME = "app.time.clock.action.TIMER_RESUME"
     const val ACTION_TIMER_ADD_MINUTE = "app.time.clock.action.TIMER_ADD_MINUTE"
     const val ACTION_TIMER_RESET = "app.time.clock.action.TIMER_RESET"
+    const val ACTION_TIMER_DELETE = "app.time.clock.action.TIMER_DELETE"
+    const val ACTION_TIMER_SWIPED = "app.time.clock.action.TIMER_SWIPED"
     const val ACTION_STOPWATCH_PAUSE = "app.time.clock.action.STOPWATCH_PAUSE"
     const val ACTION_STOPWATCH_RESUME = "app.time.clock.action.STOPWATCH_RESUME"
     const val ACTION_STOPWATCH_LAP = "app.time.clock.action.STOPWATCH_LAP"
@@ -183,13 +220,15 @@ object RunningNotes {
     /**
      * Shows [timer] while it runs or is paused part way. A timer at its full length, or one that
      * has reached 0, has no notification: its ring has its own.
+     *
+     * Android lets the user swipe these away. That deletes a paused timer, but a running one
+     * only loses its notification and still rings, so a stray swipe never silences it.
      */
     fun showTimer(context: Context, timer: Timer) {
         val phone = SystemClock.elapsedRealtime()
         val left = timer.remaining(phone)
         val counting = timer.running && left > 0L
-        val pausedPartWay = !timer.running && left in 1 until timer.totalMillis
-        if (!counting && !pausedPartWay) {
+        if (!counting && !timer.pausedPartWay) {
             cancel(context, Timers.notificationId(timer.id))
             return
         }
@@ -204,13 +243,14 @@ object RunningNotes {
             .setSortKey("timer-${timer.id}")
         if (counting) {
             builder.addAction(0, context.getString(R.string.pause), timerButton(context, ACTION_TIMER_PAUSE, timer.id, address))
+            builder.addAction(0, context.getString(R.string.plus_minute), timerButton(context, ACTION_TIMER_ADD_MINUTE, timer.id, address))
         } else {
             builder.addAction(0, context.getString(R.string.resume), timerButton(context, ACTION_TIMER_RESUME, timer.id, address))
-        }
-        builder.addAction(0, context.getString(R.string.plus_minute), timerButton(context, ACTION_TIMER_ADD_MINUTE, timer.id, address))
-        if (!counting) {
             builder.addAction(0, context.getString(R.string.reset), timerButton(context, ACTION_TIMER_RESET, timer.id, address))
+            builder.setDeleteIntent(timerButton(context, ACTION_TIMER_SWIPED, timer.id, address))
         }
+        // Android shows three buttons at most, so a paused timer has Delete in place of +1 min.
+        builder.addAction(0, context.getString(R.string.delete), timerButton(context, ACTION_TIMER_DELETE, timer.id, address))
         notify(context, Timers.notificationId(timer.id), builder.build())
     }
 
@@ -345,6 +385,9 @@ class RunningReceiver : BroadcastReceiver() {
                         RunningNotes.ACTION_TIMER_RESUME -> TimerActions.resume(app, id)
                         RunningNotes.ACTION_TIMER_ADD_MINUTE -> TimerActions.addMinute(app, id)
                         RunningNotes.ACTION_TIMER_RESET -> TimerActions.reset(app, id)
+                        // Only the id is needed to find the timer, its end and its notification.
+                        RunningNotes.ACTION_TIMER_DELETE -> TimerActions.delete(app, Timer(id = id, totalMillis = 0L))
+                        RunningNotes.ACTION_TIMER_SWIPED -> TimerActions.swipedAway(app, id)
                         RunningNotes.ACTION_STOPWATCH_PAUSE -> StopwatchActions.pause(app)
                         RunningNotes.ACTION_STOPWATCH_RESUME -> StopwatchActions.start(app)
                         RunningNotes.ACTION_STOPWATCH_LAP -> StopwatchActions.lap(app)

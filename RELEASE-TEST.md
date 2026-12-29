@@ -24,6 +24,13 @@ when it uses the debug key. Uninstall an earlier build if the signing key change
 - [ ] Ring the alarm again and tap **Snooze**.
 - [ ] The phone rings again 5 minutes later.
 - [ ] Dismiss stops it. The alarm list shows the next alarm time.
+- [ ] Snooze an alarm and restart the phone. It still rings at the end of the snooze. Do the same
+      with a force stop, then open the app.
+- [ ] Set a one-time alarm 3 minutes from now, turn the phone off, and turn it on after that time.
+      The alarm list shows the alarm as **Missed** and off. It does not ring the next day.
+- [ ] Set a one-time alarm and open the app while it rings. It keeps ringing, and Snooze and
+      Dismiss still work.
+- [ ] Snooze an alarm, then turn it off. Open the app again: no snooze rings.
 - [ ] Dismiss an alarm and stay on the Alarm tab. The line above the alarms counts down to the
       next alarm. It does not stay at "less than a minute".
 - [ ] Turn an alarm off, open it, change its time and tap **Save**. It is on again.
@@ -111,7 +118,8 @@ opens. A note shows during the ring.
 - [ ] The sound goes quiet at the **Silence after** time. The note and the ring screen stay.
 - [ ] Tap **Snooze** on the note. The phone rings again after the snooze length.
 - [ ] Tap **Dismiss** on the note. The sound stops. The alarm is off, or it moves to its next day.
-- [ ] Swipe the note away. It stays: only the buttons stop it.
+- [ ] Swipe the note away on an unlocked phone. It comes straight back while the alarm sounds: only
+      the buttons stop it.
 - [ ] Start a 1 minute timer, close the app and lock the phone. If the note shows, tap
       **Dismiss**. The timer leaves the list.
 - [ ] The sound is the alarm's own sound. An alarm with no sound of its own plays the phone's
@@ -223,10 +231,17 @@ opens. A note shows during the ring.
 ## Running timer and stopwatch notifications
 
 - [ ] Start a 5 minute timer and leave the app. The shade shows the timer counting down, large,
-      with **Pause** and **+1 min**. It makes no sound.
+      with **Pause**, **+1 min** and **Delete**. It makes no sound.
 - [ ] Tap **+1 min**. The time left grows by a minute, in the note and in the app.
-- [ ] Tap **Pause**. The note stands still and shows **Resume**, **+1 min** and **Reset**.
+- [ ] Tap **Pause**. The note stands still and shows **Resume**, **Reset** and **Delete**.
 - [ ] Tap **Reset**. The note goes, and the timer card is back at its full length.
+- [ ] Start a timer and tap **Delete** on its note. The note goes, the timer leaves the Timer tab,
+      and it never rings. Do the same with a paused timer.
+- [ ] Pause a timer and swipe its note away. The timer leaves the Timer tab. Force stop the app
+      and open it again, then restart the phone: the timer and its note do not come back.
+- [ ] Start a 10 minute timer and the stopwatch, force stop the app, restart the phone and then open
+      the app. The timer shows the right time left, and the stopwatch has kept counting.
+- [ ] Swipe a running timer's note away. The timer still counts in the Timer tab, and still rings.
 - [ ] Lock the phone while a timer runs. The note shows on the lock screen.
 - [ ] Let a timer end. Its countdown note goes, and the ring note takes its place; it never
       counts below 0.
@@ -236,6 +251,9 @@ opens. A note shows during the ring.
 - [ ] Start the stopwatch, force stop the app, and open it again. The stopwatch still runs.
 - [ ] Start the stopwatch and restart the phone. After the restart its note is back and the time
       counts on from where it was.
+- [ ] Start the stopwatch, tap **Lap**, tap **Pause** and swipe its note away. Force stop the app
+      and open it again, then restart the phone: the note does not come back. The Stopwatch tab
+      still shows the time, paused, with its lap.
 
 ## +1 minute
 
@@ -255,6 +273,8 @@ opens. A note shows during the ring.
       says "Skipping" with today's day. The next alarm line moves to the day after.
 - [ ] On a repeating alarm's card, tap **Skip next**, then **Undo**. The next alarm line moves to
       the following day and back.
+- [ ] Swipe an "Upcoming alarm" note away, then close the app and open it again. The note does not
+      come back, and the alarm still rings.
 - [ ] When an alarm rings, its upcoming note goes.
 
 ## Volume buttons

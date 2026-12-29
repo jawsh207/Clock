@@ -43,6 +43,9 @@ object RingAlert {
     const val ACTION_SNOOZE = "app.time.clock.action.RING_SNOOZE"
     const val ACTION_ADD_MINUTE = "app.time.clock.action.RING_ADD_MINUTE"
 
+    /** The user swiped the ring note away, which Android allows on an unlocked phone. */
+    const val ACTION_SWIPED = "app.time.clock.action.RING_SWIPED"
+
     /** Says the ring is over, so its screen can close and stop keeping the phone awake. */
     const val ACTION_SILENCED = "app.time.clock.action.RING_SILENCED"
 
@@ -85,6 +88,7 @@ object RingAlert {
             // Only the buttons stop the ring: a touch on the note must never end it.
             .setOngoing(true)
             .setAutoCancel(false)
+            .setDeleteIntent(button(context, ring, ACTION_SWIPED))
             .setContentIntent(open)
         // Ask for the full screen, and let the phone decide: a locked phone or a dark screen gets
         // it, and a phone in use keeps the small card. Never mark the note silent, because Android
@@ -139,6 +143,17 @@ object RingAlert {
             .build()
     }
 
+    /**
+     * Puts the note of [swiped] back while that ring still sounds. Without it the sound would go
+     * on with no button to stop it.
+     */
+    fun putBack(context: Context, swiped: Intent) {
+        val ring = RingService.ringing ?: return
+        if (ring.data != swiped.data || !Notifications.canPost(context)) return
+        val note = build(context, ring) ?: return
+        runCatching { NotificationManagerCompat.from(context).notify(ALERT_ID, note) }
+    }
+
     /** Removes the ring note, without its own sound to stop. A missed note stays. */
     fun remove(context: Context) {
         runCatching { NotificationManagerCompat.from(context).cancel(ALERT_ID) }
@@ -169,12 +184,13 @@ object RingAlert {
                     saved == null -> Unit
                     saved.repeats -> {
                         // The user has seen the ring, so it is no longer missed.
-                        if (saved.missed) store.upsert(saved.copy(missed = false))
-                        Alarms.schedule(context, saved)
+                        val seen = saved.copy(missed = false, snoozedUntil = null)
+                        if (seen != saved) store.upsert(seen)
+                        Alarms.schedule(context, seen)
                     }
 
                     else -> {
-                        store.upsert(saved.copy(enabled = false, missed = false))
+                        store.upsert(saved.copy(enabled = false, missed = false, snoozedUntil = null))
                         Alarms.cancel(context, saved)
                     }
                 }
@@ -187,11 +203,14 @@ object RingAlert {
         cancel(context)
         val store = AlarmStore.get(context)
         val saved = store.get(alarm.id)
-        // The user acted on the ring, so it is no longer missed.
-        if (saved != null && saved.missed) store.upsert(saved.copy(missed = false))
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        // The user acted on the ring, so it is no longer missed. The snooze is saved as well, so a
+        // reboot or a force stop does not lose it.
+        // It is on while it still has to ring.
+        if (saved != null) store.upsert(saved.copy(enabled = true, missed = false, snoozedUntil = at))
         if (saved != null && saved.repeats) Alarms.schedule(context, saved)
         // The snooze is set last, so the phone names the sooner time in the status bar.
-        Alarms.snooze(context, alarm, minutes)
+        Alarms.snooze(context, alarm, at)
     }
 
     /**
@@ -216,6 +235,8 @@ class RingReceiver : BroadcastReceiver() {
             Alarms.ACTION_NEXT -> Unit
 
             Alarms.ACTION_RING, Timers.ACTION_RING -> work(context) { app -> ring(app, intent) }
+
+            RingAlert.ACTION_SWIPED -> RingAlert.putBack(context, intent)
 
             RingAlert.ACTION_DISMISS -> work(context) { app ->
                 RingAlert.dismiss(app, Alarms.fromIntent(intent), Timers.ringingTimer(intent))

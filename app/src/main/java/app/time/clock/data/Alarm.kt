@@ -25,6 +25,18 @@ data class Alarm(
      * "Dismiss now" on the upcoming-alarm note, or "Skip next" in the list. Rings after it go on.
      */
     val skipAt: Long? = null,
+    /**
+     * When a snoozed alarm rings again, in milliseconds since 1970. The system forgets a snooze at
+     * a reboot or a force stop, so it is kept here to set it again. A time that has passed is over.
+     */
+    val snoozedUntil: Long? = null,
+    /** The ring whose upcoming-alarm note the user swiped away, so that note stays away. */
+    val noteSwipedFor: Long? = null,
+    /**
+     * When the alarm was last set or switched on, in milliseconds since 1970. It tells which day
+     * an alarm that rings once was meant for. Null for one saved by an older version.
+     */
+    val setAt: Long? = null,
 ) {
     /** True when the alarm rings on set days of the week. */
     val repeats: Boolean get() = days.isNotEmpty()
@@ -42,6 +54,9 @@ fun Alarm.toJson(): JSONObject = JSONObject().apply {
     sound?.let { put("sound", it) }
     put("missed", missed)
     skipAt?.let { put("skipAt", it) }
+    snoozedUntil?.let { put("snoozedUntil", it) }
+    noteSwipedFor?.let { put("noteSwipedFor", it) }
+    setAt?.let { put("setAt", it) }
 }
 
 fun alarmFromJson(json: JSONObject): Alarm = Alarm(
@@ -58,6 +73,9 @@ fun alarmFromJson(json: JSONObject): Alarm = Alarm(
     sound = json.optString("sound").takeIf { it.isNotBlank() },
     missed = json.optBoolean("missed", false),
     skipAt = if (json.has("skipAt")) json.optLong("skipAt") else null,
+    snoozedUntil = if (json.has("snoozedUntil")) json.optLong("snoozedUntil") else null,
+    noteSwipedFor = if (json.has("noteSwipedFor")) json.optLong("noteSwipedFor") else null,
+    setAt = if (json.has("setAt")) json.optLong("setAt") else null,
 )
 
 fun encodeAlarms(alarms: List<Alarm>): String {

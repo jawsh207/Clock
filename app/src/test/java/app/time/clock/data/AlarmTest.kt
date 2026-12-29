@@ -34,6 +34,19 @@ class AlarmStoreJsonTest {
     }
 
     @Test
+    fun theSavedTimesSurviveARoundTrip() {
+        val alarm = Alarm(
+            id = 6,
+            hour = 7,
+            minute = 0,
+            snoozedUntil = 1_700_000_300_000,
+            noteSwipedFor = 1_700_000_000_000,
+            setAt = 1_699_990_000_000,
+        )
+        assertEquals(alarm, decodeAlarms(encodeAlarms(listOf(alarm))).single())
+    }
+
+    @Test
     fun theChosenSoundSurvivesARoundTrip() {
         val alarm = Alarm(id = 5, hour = 9, minute = 0, sound = "content://media/internal/audio/media/12")
         val back = decodeAlarms(encodeAlarms(listOf(alarm))).single()

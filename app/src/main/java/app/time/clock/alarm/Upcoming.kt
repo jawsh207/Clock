@@ -41,7 +41,9 @@ object Upcoming {
 
     private const val ACTION_SHOW = "app.time.clock.action.UPCOMING_SHOW"
     private const val ACTION_DISMISS = "app.time.clock.action.UPCOMING_DISMISS"
+    private const val ACTION_SWIPED = "app.time.clock.action.UPCOMING_SWIPED"
     private const val EXTRA_ID = "app.time.clock.extra.UPCOMING_ID"
+    private const val EXTRA_AT = "app.time.clock.extra.UPCOMING_AT"
 
     /** Notes of this kind are told apart by this tag, so their ids never meet a timer's. */
     private const val NOTE_TAG = "upcoming"
@@ -101,7 +103,8 @@ object Upcoming {
         val store = AlarmStore.get(context)
         val saved = store.get(id) ?: return null
         val at = Alarms.nextTrigger(saved) ?: return null
-        val changed = if (saved.repeats) saved.copy(skipAt = at, missed = false) else saved.copy(enabled = false, missed = false)
+        val changed = if (saved.repeats) saved.copy(skipAt = at, missed = false, snoozedUntil = null)
+        else saved.copy(enabled = false, missed = false, snoozedUntil = null)
         store.upsert(changed)
         // An alarm that is snoozed now has its snooze removed too: the user has said they are up.
         Alarms.cancel(context, saved)
@@ -113,6 +116,8 @@ object Upcoming {
     private fun show(context: Context, alarm: Alarm, at: Long) {
         if (!Notifications.canPost(context)) return
         if (at <= System.currentTimeMillis()) return
+        // The user swiped this ring's note away. The alarm still rings.
+        if (alarm.noteSwipedFor == at) return
         createChannel(context)
         val format = runCatching {
             runBlocking { SettingsStore.get(context).settings.first().timeFormat }
@@ -137,6 +142,16 @@ object Upcoming {
                 .putExtra(EXTRA_ID, alarm.id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val swiped = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, UpcomingReceiver::class.java)
+                .setAction(ACTION_SWIPED)
+                .setData(address(alarm.id))
+                .putExtra(EXTRA_ID, alarm.id)
+                .putExtra(EXTRA_AT, at),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val note = NotificationCompat.Builder(context, CHANNEL_UPCOMING)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.upcoming_alarm))
@@ -148,6 +163,7 @@ object Upcoming {
             // It goes by itself when the ring starts, and the user may swipe it away.
             .setTimeoutAfter(at - System.currentTimeMillis())
             .setContentIntent(open)
+            .setDeleteIntent(swiped)
             .addAction(0, context.getString(R.string.dismiss_now), dismiss)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTE_TAG, noteId(alarm.id), note) }
@@ -155,16 +171,24 @@ object Upcoming {
     }
 
     /** Called when the note's time comes: it shows only if the alarm still rings soon. */
-    internal suspend fun showWhenDue(context: Context, id: Long) {
+    private suspend fun showWhenDue(context: Context, id: Long) {
         val saved = AlarmStore.get(context).get(id) ?: return
         val at = Alarms.nextTrigger(saved) ?: return
         // A few minutes' slack: Android may start this a little late or early.
         if (at - System.currentTimeMillis() <= LEAD_MILLIS + 10 * 60_000L) show(context, saved, at) else arm(context, saved, at)
     }
 
-    internal fun handles(action: String?) = action == ACTION_SHOW || action == ACTION_DISMISS
-
-    internal fun isDismiss(action: String?) = action == ACTION_DISMISS
+    /** Does what [intent] asks for alarm [id]: show the note, end the next ring, or keep the note away. */
+    internal suspend fun handle(context: Context, intent: Intent, id: Long) {
+        when (intent.action) {
+            ACTION_SHOW -> showWhenDue(context, id)
+            ACTION_DISMISS -> dismissNow(context, id)
+            ACTION_SWIPED -> {
+                val at = intent.getLongExtra(EXTRA_AT, 0L)
+                AlarmStore.get(context).update(id) { it.copy(noteSwipedFor = at) }
+            }
+        }
+    }
 
     internal fun idOf(intent: Intent): Long = intent.getLongExtra(EXTRA_ID, -1L)
 
@@ -187,7 +211,6 @@ object Upcoming {
 class UpcomingReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (!Upcoming.handles(intent.action)) return
         val id = Upcoming.idOf(intent)
         if (id < 0) return
         val pending = goAsync()
@@ -195,7 +218,7 @@ class UpcomingReceiver : BroadcastReceiver() {
         Thread {
             try {
                 runBlocking {
-                    if (Upcoming.isDismiss(intent.action)) Upcoming.dismissNow(app, id) else Upcoming.showWhenDue(app, id)
+                    Upcoming.handle(app, intent, id)
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not finish ${intent.action}", error)

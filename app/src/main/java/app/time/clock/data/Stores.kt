@@ -155,6 +155,26 @@ class AlarmStore private constructor(private val context: Context) {
         ClockWidgets.refreshSoon(context)
     }
 
+    /**
+     * Changes alarm [id] in one step, so it never undoes another change to the alarm, and never
+     * brings a deleted one back. Gives back the saved alarm, or null when it is gone.
+     */
+    suspend fun update(id: Long, change: (Alarm) -> Alarm): Alarm? {
+        var before: Alarm? = null
+        var saved: Alarm? = null
+        context.clockData.edit { preferences ->
+            val list = decodeAlarms(preferences[key])
+            before = list.firstOrNull { it.id == id }
+            saved = before?.let(change)
+            val changed = saved
+            if (changed != null && changed != before) {
+                preferences[key] = encodeAlarms(list.map { if (it.id == id) changed else it })
+            }
+        }
+        if (saved != before) ClockWidgets.refreshSoon(context)
+        return saved
+    }
+
     suspend fun delete(id: Long) {
         context.clockData.edit { preferences ->
             preferences[key] = encodeAlarms(decodeAlarms(preferences[key]).filterNot { it.id == id })
@@ -170,6 +190,36 @@ class AlarmStore private constructor(private val context: Context) {
             instance ?: synchronized(this) {
                 instance ?: AlarmStore(context.applicationContext).also { instance = it }
             }
+    }
+}
+
+/**
+ * Which start of the phone the saved timers and stopwatch belong to. The phone's own clock starts
+ * again at each reboot, so times saved before one must not be read against it.
+ */
+class BootStore(private val context: Context) {
+
+    private val key = intPreferencesKey("boot_count")
+
+    /** The phone's count of its own starts, or null when it does not say. */
+    private fun current(): Int? = runCatching {
+        android.provider.Settings.Global.getInt(
+            context.contentResolver,
+            android.provider.Settings.Global.BOOT_COUNT,
+        )
+    }.getOrNull()
+
+    /** True when the phone restarted since [markSeen]; [fallback] when that is not known. */
+    suspend fun rebooted(fallback: Boolean): Boolean {
+        val saved = context.clockData.data.first()[key] ?: return fallback
+        val now = current() ?: return fallback
+        return saved != now
+    }
+
+    /** Call it once the saved times are right for this start of the phone. */
+    suspend fun markSeen() {
+        val now = current() ?: return
+        context.clockData.edit { it[key] = now }
     }
 }
 
@@ -200,6 +250,21 @@ class TimerStore private constructor(private val context: Context) {
         context.clockData.edit { preferences ->
             preferences[key] = encodeTimers(decodeTimers(preferences[key]).filterNot { it.id == id })
         }
+    }
+
+    /**
+     * Deletes timer [id] only if it is paused part way, in one step, so a timer that was just
+     * resumed is never lost. Gives back the deleted timer, or null when it was left alone.
+     */
+    suspend fun deletePaused(id: Long): Timer? {
+        var deleted: Timer? = null
+        context.clockData.edit { preferences ->
+            val list = decodeTimers(preferences[key])
+            val timer = list.firstOrNull { it.id == id && it.pausedPartWay } ?: return@edit
+            deleted = timer
+            preferences[key] = encodeTimers(list - timer)
+        }
+        return deleted
     }
 
     /**

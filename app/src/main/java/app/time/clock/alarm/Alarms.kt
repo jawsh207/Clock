@@ -12,6 +12,7 @@ import app.time.clock.MainActivity
 import app.time.clock.R
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
+import app.time.clock.data.BootStore
 import app.time.clock.data.dataMoved
 import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
@@ -132,9 +133,9 @@ object Alarms {
         }
     }
 
-    /** Rings [alarm] again in [minutes], without touching its own next time. */
-    fun snooze(context: Context, alarm: Alarm, minutes: Int) {
-        set(context, alarm, System.currentTimeMillis() + minutes * 60_000L, "clock://snooze/${alarm.id}")
+    /** Rings [alarm] again at [at], without touching its own next time. */
+    fun snooze(context: Context, alarm: Alarm, at: Long) {
+        set(context, alarm, at, "clock://snooze/${alarm.id}")
     }
 
     /**
@@ -159,14 +160,47 @@ object Alarms {
 
     /**
      * Puts every alarm back in the system alarm clock. Used after a reboot or a clock change, and
-     * at each start of the app: the system drops an app's alarms when it is force stopped.
+     * at each start of the app: the system drops an app's alarms when it is force stopped. A
+     * snooze that is still to ring goes back too, and [restored] says what a missed alarm becomes.
      */
-    suspend fun rescheduleAll(context: Context) {
+    suspend fun rescheduleAll(context: Context, clockChanged: Boolean) {
         runCatching {
-            AlarmStore.get(context).alarms.first().forEach { alarm ->
-                if (alarm.enabled) schedule(context, alarm) else cancel(context, alarm)
+            val store = AlarmStore.get(context)
+            val now = System.currentTimeMillis()
+            store.alarms.first().forEach { alarm ->
+                // Its own end says what becomes of an alarm that rings right now.
+                if (RingService.ringing?.let(::fromIntent)?.id == alarm.id) return@forEach
+                val saved = store.update(alarm.id) { restored(it, now, clockChanged) } ?: return@forEach
+                if (!saved.enabled) {
+                    cancel(context, saved)
+                    return@forEach
+                }
+                // A one-time alarm that is snoozed has only the snooze left to ring.
+                if (!overdue(saved, now)) schedule(context, saved)
+                saved.snoozedUntil?.takeIf { it > now }?.let { snooze(context, saved, it) }
             }
         }.onFailure { Log.w(TAG, "Could not read the stored alarms", it) }
+    }
+
+    /** True when [alarm] rings once and its time has passed since it was set. */
+    fun overdue(alarm: Alarm, now: Long): Boolean {
+        if (!alarm.enabled || alarm.repeats) return false
+        val due = firstTrigger(alarm, alarm.setAt ?: return false) ?: return false
+        return due <= now
+    }
+
+    /**
+     * [alarm] as it should be after a reboot, an app start or a clock change. One that rings once
+     * and could not ring at its time, because the phone was off or the app was force stopped, is
+     * missed and turned off: it must not ring a day late. After a clock change ([clockChanged])
+     * its time was not missed but moved, so it counts from the new time instead.
+     */
+    fun restored(alarm: Alarm, now: Long, clockChanged: Boolean): Alarm = when {
+        !alarm.enabled || alarm.repeats -> alarm
+        overdue(alarm, now) && (alarm.snoozedUntil ?: 0L) > now -> alarm
+        clockChanged || alarm.setAt == null -> alarm.copy(setAt = now)
+        overdue(alarm, now) -> alarm.copy(enabled = false, missed = true, snoozedUntil = null)
+        else -> alarm
     }
 
     /** The alarm in a ring intent, as sent by [ring]. */
@@ -260,10 +294,12 @@ class BootReceiver : BroadcastReceiver() {
         Thread {
             try {
                 runBlocking {
-                    Alarms.rescheduleAll(context)
-                    Timers.rescheduleAll(context, afterReboot = boot)
+                    // The phone may set its clock as it starts, ahead of the boot message. An alarm
+                    // missed while it was off must still count as missed then.
+                    val rebooted = boot || BootStore(context).rebooted(fallback = false)
+                    Alarms.rescheduleAll(context, clockChanged = !rebooted)
                     // A clock change leaves the stopwatch alone: it counts on the phone's clock.
-                    StopwatchActions.restore(context, afterReboot = boot)
+                    Restore.timersAndStopwatch(context, afterReboot = boot)
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not put the alarms and timers back", error)

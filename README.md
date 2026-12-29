@@ -26,7 +26,7 @@ Taken on an emulator by the Screenshots workflow (`.github/workflows/screenshots
 - **Timer**: several timers at the same time, saved timers, and **+1 min**.
 - **Stopwatch**: start, pause, lap and reset.
 - **Notifications** for a running timer and the stopwatch, ticking on their own, with buttons to
-  pause, add a minute, lap or reset.
+  pause, add a minute, lap, reset or delete. Swiping a paused timer away deletes it.
 - **Screen saver**: a bedside clock in seven-segment digits while the phone charges.
 - **Widgets**: digital clock, analog clock, next alarm and world clocks.
 - **Search**: one field for alarms and timers.
@@ -61,7 +61,7 @@ has no silent alarm, so a request for a silent alarm uses the phone's default so
 | Permission | Why |
 | --- | --- |
 | Exact alarms | Alarms and timers ring at the exact minute, also in sleep |
-| Run at startup | Alarms, timers and the stopwatch come back after a restart |
+| Run at startup | Alarms, timers and a running stopwatch come back after a restart |
 | Notifications | The ring, the running timer and stopwatch, and the upcoming-alarm note; asked for on the first start |
 | Full screen notifications | A ring covers the lock screen; asked for on the first start |
 | Foreground service (media playback) | The ring keeps sounding with the app closed |

@@ -68,6 +68,37 @@ class TimerChangesTest {
     }
 
     @Test
+    fun afterARebootTheTimeLeftComesFromTheWallClock() {
+        // The phone had been on for days, and its own clock has just started again.
+        val before = Timer(id = 1, totalMillis = 5 * minute, endAt = 1_000_000 + 5 * minute, endAtElapsed = 400_000_000)
+        val after = before.restored(wall = 1_000_000 + 2 * minute, phone = 9_000, rebooted = true)
+        assertEquals(3 * minute, after.remaining(9_000))
+        assertEquals(before.endAt, after.endAt)
+        // A second pass in the same start changes nothing.
+        assertEquals(after, after.restored(wall = 1_000_000 + 2 * minute, phone = 9_000, rebooted = false))
+        assertTrue(before.restored(wall = 1_000_000 + 6 * minute, phone = 9_000, rebooted = true).done(9_000))
+    }
+
+    @Test
+    fun aClockChangeKeepsTheTimeLeftAndAPausedTimerIsLeftAlone() {
+        val after = running().restored(wall = 77_000_000, phone = 1_000 + 2 * minute, rebooted = false)
+        assertEquals(3 * minute, after.remaining(1_000 + 2 * minute))
+        assertEquals(77_000_000 + 3 * minute, after.endAt)
+        val paused = running().paused(phone = 1_000 + 2 * minute)!!
+        assertEquals(paused, paused.restored(wall = 0, phone = 0, rebooted = true))
+    }
+
+    @Test
+    fun onlyATimerPausedPartWayCanBeSwipedAway() {
+        val paused = running().paused(phone = 1_000 + 2 * minute)!!
+        assertTrue(paused.pausedPartWay)
+        assertFalse(running().pausedPartWay)
+        assertFalse(paused.resumed(wall = 0, phone = 0)!!.pausedPartWay)
+        assertFalse(paused.reset().pausedPartWay)
+        assertFalse(paused.copy(remainingMillis = 0).pausedPartWay)
+    }
+
+    @Test
     fun resetGoesBackToTheFullLengthPaused() {
         val reset = running().reset()
         assertFalse(reset.running)

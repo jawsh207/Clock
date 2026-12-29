@@ -5,9 +5,9 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.time.clock.alarm.Alarms
+import app.time.clock.alarm.Restore
 import app.time.clock.alarm.StopwatchActions
 import app.time.clock.alarm.TimerActions
-import app.time.clock.alarm.Timers
 import app.time.clock.data.Alarm
 import app.time.clock.data.AlarmStore
 import app.time.clock.data.Settings
@@ -90,7 +90,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     /** Saves the alarm and puts it in (or takes it out of) the system alarm clock. */
     fun save(alarm: Alarm) {
         // A saved alarm is one the user has just seen, so it is no longer missed.
-        val saved = alarm.copy(missed = false)
+        val saved = alarm.copy(missed = false, setAt = System.currentTimeMillis())
         viewModelScope.launch {
             // Saving and the system alarm clock call are slow: keep them off the main thread.
             withContext(Dispatchers.IO) {
@@ -100,8 +100,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** A skip is for the ring that was next; switching the alarm off or on starts fresh. */
-    fun setEnabled(alarm: Alarm, enabled: Boolean) = save(alarm.copy(enabled = enabled, skipAt = null))
+    /** A skip or a snooze is for the ring that was next; switching off or on starts fresh. */
+    fun setEnabled(alarm: Alarm, enabled: Boolean) =
+        save(alarm.copy(enabled = enabled, skipAt = null, snoozedUntil = null, noteSwipedFor = null))
 
     /** Skips the next ring of a repeating alarm, or takes the skip back. */
     fun setSkipNext(alarm: Alarm, skip: Boolean) {
@@ -269,9 +270,8 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         // and gets the phone's own clock here too; one that ended while the app was closed is done.
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                Alarms.rescheduleAll(context)
-                Timers.rescheduleAll(context, afterReboot = false)
-                StopwatchActions.restore(context, afterReboot = false)
+                Alarms.rescheduleAll(context, clockChanged = false)
+                Restore.timersAndStopwatch(context, afterReboot = false)
                 // The first start's own time zone is home, for the automatic home clock.
                 settingsStore.keepFirstHomeZone(ZoneId.systemDefault().id)
                 // A new version may draw its widgets differently: redraw any that are placed.

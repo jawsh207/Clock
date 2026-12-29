@@ -93,4 +93,48 @@ class AlarmsTest {
             ),
         )
     }
+
+    @Test
+    fun aOneTimeAlarmMissedWhileThePhoneWasOffIsTurnedOff() {
+        val set = alarm(hour = 7, minute = 0).copy(setAt = at(Calendar.MONDAY, 22, 0))
+        val after = Alarms.restored(set, at(Calendar.TUESDAY, 7, 30), clockChanged = false)
+        assertEquals(set.copy(enabled = false, missed = true), after)
+        // Days later is the same: it never moves to another day.
+        assertEquals(after, Alarms.restored(set, at(Calendar.FRIDAY, 6, 0), clockChanged = false))
+    }
+
+    @Test
+    fun aOneTimeAlarmStillToComeIsKept() {
+        val set = alarm(hour = 7, minute = 0).copy(setAt = at(Calendar.MONDAY, 22, 0))
+        assertEquals(set, Alarms.restored(set, at(Calendar.TUESDAY, 6, 59), clockChanged = false))
+    }
+
+    @Test
+    fun aRepeatingOrSwitchedOffAlarmIsNeverMarkedMissed() {
+        val now = at(Calendar.TUESDAY, 7, 30)
+        val setAt = at(Calendar.MONDAY, 22, 0)
+        val repeating = alarm(hour = 7, minute = 0, days = setOf(Calendar.TUESDAY)).copy(setAt = setAt)
+        assertEquals(repeating, Alarms.restored(repeating, now, clockChanged = false))
+        val off = alarm(hour = 7, minute = 0, enabled = false).copy(setAt = setAt)
+        assertEquals(off, Alarms.restored(off, now, clockChanged = false))
+    }
+
+    @Test
+    fun aSnoozedOneTimeAlarmIsMissedOnlyWhenItsSnoozePassedToo() {
+        val now = at(Calendar.TUESDAY, 7, 5)
+        val set = alarm(hour = 7, minute = 0).copy(setAt = at(Calendar.MONDAY, 22, 0))
+        val waiting = set.copy(snoozedUntil = now + 60_000L)
+        assertEquals(waiting, Alarms.restored(waiting, now, clockChanged = false))
+        val passed = set.copy(snoozedUntil = now - 60_000L)
+        assertEquals(set.copy(enabled = false, missed = true), Alarms.restored(passed, now, clockChanged = false))
+    }
+
+    @Test
+    fun aClockChangeOrAnOlderAlarmCountsFromNow() {
+        val now = at(Calendar.TUESDAY, 7, 30)
+        val set = alarm(hour = 7, minute = 0).copy(setAt = at(Calendar.MONDAY, 22, 0))
+        assertEquals(set.copy(setAt = now), Alarms.restored(set, now, clockChanged = true))
+        val older = alarm(hour = 7, minute = 0)
+        assertEquals(older.copy(setAt = now), Alarms.restored(older, now, clockChanged = false))
+    }
 }

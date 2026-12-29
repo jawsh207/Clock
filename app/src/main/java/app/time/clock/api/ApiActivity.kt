@@ -92,8 +92,10 @@ class ApiActivity : Activity() {
         work.launch {
             val store = AlarmStore.get(app)
             val same = sameAlarm(store.alarms.first(), hour, minute, days, label)
-            val alarm = same?.copy(enabled = true, missed = false) ?: Alarm(
-                id = System.currentTimeMillis(),
+            val now = System.currentTimeMillis()
+            val alarm = same?.copy(enabled = true, missed = false, skipAt = null, setAt = now) ?: Alarm(
+                id = now,
+                setAt = now,
                 hour = hour,
                 minute = minute,
                 days = days,
@@ -173,7 +175,7 @@ class ApiActivity : Activity() {
             val store = AlarmStore.get(app)
             val off = alarmsToDismiss(store.alarms.first(), query, System.currentTimeMillis())
             off.forEach { alarm ->
-                store.upsert(alarm.copy(enabled = false, missed = false))
+                store.upsert(alarm.copy(enabled = false, missed = false, snoozedUntil = null))
                 Alarms.cancel(app, alarm)
             }
             say(

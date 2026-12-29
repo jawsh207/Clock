@@ -19,6 +19,9 @@ data class Timer(
 ) {
     val running: Boolean get() = endAtElapsed != null
 
+    /** True when the timer is paused with some, but not all, of its time left. */
+    val pausedPartWay: Boolean get() = !running && remainingMillis in 1 until totalMillis
+
     /** Milliseconds left at [now], on the phone's own clock. A passed end shows 0. */
     fun remaining(now: Long): Long = endAtElapsed?.let { (it - now).coerceAtLeast(0L) } ?: remainingMillis
 
@@ -66,6 +69,21 @@ data class Timer(
 
     /** The timer back at its full length, paused, ready to start again. */
     fun reset(): Timer = copy(endAt = null, endAtElapsed = null, remainingMillis = totalMillis)
+
+    /**
+     * The timer as it should be after the app starts or the phone restarts. A paused one stays as
+     * it is. After a reboot the phone's own clock started again, so the time left comes from the
+     * wall clock. A timer whose end has passed is done.
+     */
+    fun restored(wall: Long, phone: Long, rebooted: Boolean): Timer {
+        if (endAt == null && endAtElapsed == null) return this
+        val left = if (endAtElapsed == null || (rebooted && endAt != null)) (endAt ?: 0L) - wall else endAtElapsed - phone
+        return if (left > 0L) {
+            copy(endAt = wall + left, endAtElapsed = phone + left)
+        } else {
+            copy(endAt = null, endAtElapsed = null, remainingMillis = 0L)
+        }
+    }
 
     companion object {
         const val MINUTE = 60_000L

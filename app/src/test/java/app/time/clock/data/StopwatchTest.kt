@@ -45,6 +45,15 @@ class StopwatchTest {
     }
 
     @Test
+    fun aRebootLeavesAPausedStopwatchPaused() {
+        val paused = Stopwatch(baseMillis = 2_000, laps = listOf(1_000))
+        val after = paused.afterReboot(wall = 1_010_000, phone = 500)
+        assertEquals(paused, after)
+        assertFalse(after.running)
+        assertEquals(2_000L, after.elapsed(90_000))
+    }
+
+    @Test
     fun itSurvivesASaveAndLoad() {
         val saved = Stopwatch(baseMillis = 1_234, startedAtElapsed = 55, startedAtWall = 99, laps = listOf(10, 20))
         assertEquals(saved, decodeStopwatch(saved.toJson()))

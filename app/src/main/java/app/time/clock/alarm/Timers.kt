@@ -21,8 +21,6 @@ import app.time.clock.data.Timer
 import app.time.clock.data.TimerStore
 import kotlinx.coroutines.flow.first
 
-private const val TAG = "Timers"
-
 /**
  * The ends of the countdown timers, held by the system so they fire even when the app is closed.
  * Every timer has its own pending intent, and rings like an alarm on the ring screen.
@@ -71,40 +69,19 @@ object Timers {
     }
 
     /**
-     * Puts the running timers back in the system alarm, after a reboot or a clock change. The
-     * phone's own clock starts again at a reboot, so after one the end is worked out from the
-     * wall clock. A timer whose end passed while the phone was off is marked done.
+     * Puts the running timers back in the system alarm, after a reboot, an app start or a clock
+     * change; [Timer.restored] says how. Each timer is changed in one step, so a timer that is
+     * paused or deleted at the same moment is never brought back.
      */
-    suspend fun rescheduleAll(context: Context, afterReboot: Boolean) {
-        runCatching {
-            val store = TimerStore.get(context)
-            val wall = System.currentTimeMillis()
-            val phone = SystemClock.elapsedRealtime()
-            store.timers.first().forEach { timer ->
-                if (timer.endAt == null && timer.endAtElapsed == null) {
-                    // A paused timer gets its notification back.
-                    RunningNotes.showTimer(context, timer)
-                    return@forEach
-                }
-                val endElapsed = timer.endAtElapsed
-                val left = if (afterReboot || endElapsed == null) {
-                    (timer.endAt ?: 0L) - wall
-                } else {
-                    endElapsed - phone
-                }
-                when {
-                    left > 0L -> {
-                        val fixed = timer.copy(endAt = wall + left, endAtElapsed = phone + left)
-                        if (fixed != timer) store.upsert(fixed)
-                        schedule(context, fixed)
-                    }
-
-                    else -> store.upsert(
-                        timer.copy(endAt = null, endAtElapsed = null, remainingMillis = 0L),
-                    )
-                }
-            }
-        }.onFailure { Log.w(TAG, "Could not read the stored timers", it) }
+    suspend fun rescheduleAll(context: Context, rebooted: Boolean) {
+        val store = TimerStore.get(context)
+        val wall = System.currentTimeMillis()
+        val phone = SystemClock.elapsedRealtime()
+        store.timers.first().forEach { timer ->
+            val saved = store.update(timer.id) { it.restored(wall, phone, rebooted) } ?: return@forEach
+            // A paused timer gets its notification back.
+            if (saved.running) schedule(context, saved) else RunningNotes.showTimer(context, saved)
+        }
     }
 
     /** The address of [id]'s ring: one per timer, so one timer never replaces another's end. */
